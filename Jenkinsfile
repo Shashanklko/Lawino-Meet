@@ -31,8 +31,8 @@ pipeline {
     stages {
         stage('Checkout and Detect Changes') {
             steps {
-                checkout scm
                 script {
+                    def scmVars = checkout scm
                     def backend = [
                         'auth-service', 'user-service', 'appointment-service',
                         'meeting-service', 'notification-service', 'chat-service'
@@ -42,71 +42,83 @@ pipeline {
                     def selected = new LinkedHashSet()
                     def changedFiles = []
 
-                    def commit = sh(
-                        script: 'git rev-parse --short HEAD',
+                    def currentCommit = sh(
+                        script: 'git rev-parse HEAD',
                         returnStdout: true
                     ).trim()
+                    def commit = currentCommit.take(7)
 
-                    def currentBranch = (env.BRANCH_NAME ?: env.GIT_BRANCH ?: '').trim()
-                    def previousSuccessfulBuild = currentBuild.previousSuccessfulBuild
-                    def previousBuildVariables = previousSuccessfulBuild?.getBuildVariables() ?: [:]
-                    def previousBranch = (
-                        previousBuildVariables.get('BRANCH_NAME') ?:
-                        previousBuildVariables.get('GIT_BRANCH') ?: ''
-                    ).trim()
-                    def previousSuccessfulBuildCommit = (previousBuildVariables.get('GIT_COMMIT') ?: '').trim()
                     def normalizeBranch = { branch ->
                         branch.replaceFirst('^refs/heads/', '')
                             .replaceFirst('^refs/remotes/[^/]+/', '')
                             .replaceFirst('^origin/', '')
                     }
 
-                    // The Git plugin's previous-successful value is same-branch metadata.
-                    // If it is absent, use the last successful run's GIT_COMMIT only after
-                    // confirming that run was for this branch. Never use GIT_PREVIOUS_COMMIT:
-                    // that value may point to a failed build.
-                    def pluginBaseline = (env.GIT_PREVIOUS_SUCCESSFUL_COMMIT ?: '').trim()
-                    echo "Current commit: ${commit}"
+                    def currentBranch = (scmVars.get('GIT_LOCAL_BRANCH') ?: '').trim()
+                    if (!currentBranch || ['detached', 'head', '**'].contains(currentBranch.toLowerCase())) {
+                        currentBranch = (scmVars.get('GIT_BRANCH') ?: '').trim()
+                    }
+                    if (!currentBranch || ['detached', 'head', '**'].contains(currentBranch.toLowerCase())) {
+                        def matchingRemoteBranches = sh(
+                            script: "git for-each-ref --format='%(refname:short)' --points-at HEAD refs/remotes/origin",
+                            returnStdout: true
+                        ).readLines().collect { it.trim() }.findAll { it && !it.endsWith('/HEAD') }
+
+                        // A detached commit is safe to associate with a branch only when
+                        // exactly one origin branch points at it. Ambiguity falls back to full.
+                        currentBranch = matchingRemoteBranches.size() == 1 ? matchingRemoteBranches[0] : ''
+                    }
+                    currentBranch = currentBranch
+                        .replaceFirst('^refs/remotes/[^/]+/', '')
+                        .replaceFirst('^origin/', '')
+                        .replaceFirst('^refs/heads/', '')
+
+                    def stateFile = '.jenkins-ci-state'
+                    def previousBranch = ''
+                    def previousCommit = ''
+                    if (fileExists(stateFile)) {
+                        try {
+                            def stateLines = readFile(file: stateFile).readLines()
+                            if (stateLines.size() >= 2) {
+                                previousBranch = stateLines[0].trim()
+                                previousCommit = stateLines[1].trim()
+                            }
+                        } catch (Exception stateReadError) {
+                            echo "Could not read saved CI state; selecting a full deployment. ${stateReadError.message}"
+                        }
+                    }
+
+                    echo "Current commit: ${currentCommit}"
                     echo "Current branch: ${currentBranch ?: '(unavailable)'}"
-                    echo "Previous successful Jenkins build: ${previousSuccessfulBuild?.number ?: '(none)'}"
-                    echo "Previous successful build branch: ${previousBranch ?: '(unavailable)'}"
-                    echo "Git plugin previous-successful commit: ${pluginBaseline ?: '(empty)'}"
+                    echo "Saved successful branch: ${previousBranch ?: '(missing)'}"
+                    echo "Saved successful commit: ${previousCommit ?: '(missing)'}"
 
                     def fullStackDeployment = false
                     def fallbackReason = null
 
-                    def base = ''
                     if (!currentBranch) {
-                        fallbackReason = 'Current Git branch is unavailable, so branch continuity cannot be verified'
-                    } else if (previousBranch && normalizeBranch(previousBranch) != normalizeBranch(currentBranch)) {
-                        fallbackReason = "Previous successful build was for branch ${previousBranch}, not ${currentBranch}"
-                    } else if (pluginBaseline) {
-                        base = pluginBaseline
-                    } else if (previousSuccessfulBuild && previousBranch &&
-                        normalizeBranch(previousBranch) == normalizeBranch(currentBranch) &&
-                        previousSuccessfulBuildCommit) {
-
-                        base = previousSuccessfulBuildCommit
-                        echo 'Git plugin baseline is empty; using GIT_COMMIT from the last successful build on this branch.'
-                    } else {
-                        fallbackReason = 'No reliable previous successful commit is available for this branch'
+                        fallbackReason = 'Current Git branch is unavailable or ambiguous'
+                    } else if (!previousBranch || !previousCommit) {
+                        fallbackReason = 'No previous successful branch and commit are saved in the workspace state file'
+                    } else if (normalizeBranch(previousBranch) != normalizeBranch(currentBranch)) {
+                        fallbackReason = "Saved successful state is for branch ${previousBranch}, not ${currentBranch}"
                     }
 
                     // Validate the full SHA, local object, and ancestry before diffing.
                     // Missing history (including shallow clones), first builds, and force-pushes
                     // take the safe full-build path.
-                    if (!fallbackReason && !(base ==~ /[0-9a-fA-F]{40}/)) {
-                        fallbackReason = 'Previous successful commit is not a full 40-character Git SHA'
+                    if (!fallbackReason && !(previousCommit ==~ /[0-9a-fA-F]{40}/)) {
+                        fallbackReason = 'Saved successful commit is not a full 40-character Git SHA'
                     } else if (!fallbackReason &&
-                        sh(script: "git cat-file -e ${base}^{commit}", returnStatus: true) != 0) {
-                        fallbackReason = 'Previous successful commit is not present in this checkout'
+                        sh(script: "git cat-file -e ${previousCommit}^{commit}", returnStatus: true) != 0) {
+                        fallbackReason = 'Saved successful commit is not present in this checkout'
                     } else if (!fallbackReason &&
-                        sh(script: "git merge-base --is-ancestor ${base} HEAD", returnStatus: true) != 0) {
-                        fallbackReason = 'Previous successful commit is not an ancestor of this build'
+                        sh(script: "git merge-base --is-ancestor ${previousCommit} HEAD", returnStatus: true) != 0) {
+                        fallbackReason = 'Saved successful commit is not an ancestor of this build'
                     } else if (!fallbackReason) {
-                        echo "Verified change-detection baseline: ${base}"
+                        echo "Verified change-detection baseline: ${previousCommit}"
                         changedFiles = sh(
-                            script: "git diff --no-renames --name-only --diff-filter=ACDMRTUXB ${base} HEAD",
+                            script: "git diff --no-renames --name-only --diff-filter=ACDMRTUXB ${previousCommit} HEAD",
                             returnStdout: true
                         ).readLines().findAll { it?.trim() }
                     }
@@ -157,6 +169,8 @@ pipeline {
                         }
                     }
 
+                    env.CI_BRANCH = currentBranch
+                    env.CI_COMMIT = currentCommit
                     env.IMAGE_TAG = "${env.BUILD_NUMBER}-${commit}"
                     env.SELECTED_COMPONENTS = selected.join(',')
                     env.BACKEND_COMPONENTS = selected.findAll { backend.contains(it) }.join(',')
@@ -457,6 +471,21 @@ REMOTE
                     echo "LawinoMeet deployment completed. Components: ${env.DEPLOY_COMPONENTS}. Image tag: ${env.IMAGE_TAG}"
                 } else {
                     echo 'LawinoMeet CI completed; no runtime components required a build or deployment.'
+                }
+
+                if ((env.CI_BRANCH ?: '').trim() && (env.CI_COMMIT ?: '') ==~ /[0-9a-fA-F]{40}/) {
+                    try {
+                        writeFile(
+                            file: '.jenkins-ci-state.tmp',
+                            text: "${env.CI_BRANCH}\n${env.CI_COMMIT}\n"
+                        )
+                        sh 'mv -f .jenkins-ci-state.tmp .jenkins-ci-state'
+                        echo "Saved successful CI baseline: ${env.CI_BRANCH} ${env.CI_COMMIT}"
+                    } catch (Exception stateSaveError) {
+                        echo "Warning: could not save CI state; the next run will safely use a full deployment. ${stateSaveError.message}"
+                    }
+                } else {
+                    echo 'Warning: branch or full commit SHA is unavailable; CI state was not saved, so the next run will use a full deployment.'
                 }
             }
         }
