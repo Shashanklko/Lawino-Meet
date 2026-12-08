@@ -90,15 +90,15 @@ export const Navbar = () => {
           {/* Brand Logo & Name (Far Left, Clean Size, L & M Capital) */}
           <Link
             to="/"
-            className="flex items-center space-x-2.5 group shrink-0"
+            className="flex min-w-0 max-w-[calc(100%-3rem)] items-center gap-2.5 group"
             onClick={() => setMobileMenuOpen(false)}
           >
             <img
               src="/logo.jpg"
               alt="LawinoMeet Logo"
-              className="w-8 h-8 rounded-full object-cover ring-1 ring-[#831826]/30 shadow-sm group-hover:scale-105 transition duration-300"
+              className="h-8 w-8 shrink-0 rounded-full bg-white object-contain ring-1 ring-[#831826]/30 shadow-sm group-hover:scale-105 transition duration-300"
             />
-            <span className="font-serif font-semibold text-lg tracking-tight text-[#2E2A29] group-hover:text-[#831826] transition">
+            <span className="min-w-0 truncate whitespace-nowrap font-serif text-base font-semibold tracking-tight text-[#2E2A29] transition group-hover:text-[#831826] sm:text-lg">
               LawinoMeet
             </span>
           </Link>
