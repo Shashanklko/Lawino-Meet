@@ -656,11 +656,11 @@ export const LawyerDiscoveryPage = () => {
               /* =================================================================
                  GRID VIEW (Sleek SaaS Cards)
                  ================================================================= */
-              <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto pr-1 lg:grid-cols-2">
+              <div className="grid min-h-0 flex-1 auto-rows-max content-start grid-cols-1 items-start gap-4 overflow-y-auto pr-1 lg:grid-cols-2">
                 {filteredAndSortedLawyers.map((adv) => (
                   <div
                     key={adv.publicId}
-                    className="bg-white rounded-2xl border border-[#E8E2D8] hover:border-[#831826]/70 hover:shadow-md transition-all duration-200 p-5 flex flex-col justify-between space-y-4 group"
+                    className="h-fit self-start bg-white rounded-2xl border border-[#E8E2D8] hover:border-[#831826]/70 hover:shadow-md transition-all duration-200 p-5 flex flex-col gap-4 group"
                   >
                     <div className="space-y-3">
                       {/* Top Row: Avatar, Name, Verification, Rate */}
