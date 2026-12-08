@@ -28,11 +28,17 @@ pipeline {
         pollSCM('H/2 * * * *')
     }
 
-    stages {
-        stage('Checkout and Detect Changes') {
-            steps {
-                checkout scm
-                script {
+    steps {
+        script {
+            def scmVars = checkout scm
+
+            def currentBranch = (
+                scmVars.GIT_LOCAL_BRANCH ?:
+                scmVars.GIT_BRANCH ?:
+                ''
+            ).trim()
+
+            echo "Git checkout branch: ${currentBranch ?: '(unavailable)'}"
                     def backend = [
                         'auth-service', 'user-service', 'appointment-service',
                         'meeting-service', 'notification-service', 'chat-service'
