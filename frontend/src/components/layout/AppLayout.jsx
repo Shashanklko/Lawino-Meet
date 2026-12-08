@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { Navbar } from '../common/Navbar';
 import { Footer } from '../common/Footer';
+import { CookieConsent } from '../common/CookieConsent';
 import { Sidebar } from '../common/Sidebar';
 import { CrmHeader } from './CrmHeader';
 import { MobileBottomNav } from './MobileBottomNav';
@@ -100,6 +101,7 @@ export const AppLayout = () => {
       </main>
       <FloatingChatWidget />
       <Footer />
+      <CookieConsent />
     </div>
   );
 };

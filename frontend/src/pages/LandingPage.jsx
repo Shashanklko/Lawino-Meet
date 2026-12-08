@@ -24,26 +24,29 @@ export const LandingPage = () => {
   };
 
   return (
-    <div className="bg-[#FAF6EE] text-[#2E2A29] min-h-screen selection:bg-[#831826]/15 selection:text-[#831826]">
+    <div
+      className="text-[#2E2A29] min-h-screen selection:bg-[#831826]/15 selection:text-[#831826] bg-cover bg-center bg-fixed"
+      style={{ backgroundImage: "linear-gradient(rgba(250, 246, 238, 0.88), rgba(250, 246, 238, 0.88)), url('/night-city.jpg')" }}
+    >
       {/* =========================================================================
           HERO SECTION: A story, before a service
           ========================================================================= */}
-      <section className="relative pt-12 pb-20 md:pt-20 md:pb-28 px-6 sm:px-10 lg:px-16 max-w-7xl mx-auto">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-8 items-center">
+      <section className="relative flex min-h-[calc(100svh-4rem)] items-center py-16 md:py-20 px-6 sm:px-10 lg:px-16 max-w-7xl mx-auto">
+        <div className="grid w-full grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-8 items-center">
           {/* Left Hero Column */}
           <div className="lg:col-span-7 space-y-6 lg:pr-8">
-            <span className="text-xs tracking-[0.25em] font-sans font-medium uppercase text-[#8C847E] block">
+            <span className="text-xs tracking-[0.25em] font-sans font-semibold uppercase text-[#625750] block">
               {t('landing.heroEyebrow', 'A STORY, BEFORE A SERVICE')}
             </span>
 
-            <h1 className="text-5xl sm:text-6xl lg:text-[4.5rem] font-serif font-normal text-[#2E2A29] leading-[1.08] tracking-tight">
+            <h1 className="text-5xl sm:text-6xl lg:text-[4.5rem] font-serif font-normal text-[#201B19] leading-[1.08] tracking-tight drop-shadow-[0_1px_1px_rgba(255,255,255,0.45)]">
               {t('landing.heroTitlePre', 'Moving into ')}
               <span className="italic text-[#831826] font-normal font-serif">
                 {t('landing.heroTitleHighlight', 'the Unknown')}
               </span>
             </h1>
 
-            <p className="text-lg sm:text-xl text-[#66605B] font-sans font-light leading-relaxed max-w-xl">
+            <p className="text-lg sm:text-xl text-[#49423E] font-sans font-medium leading-relaxed max-w-xl drop-shadow-[0_1px_1px_rgba(255,255,255,0.45)]">
               {t(
                 'landing.heroDesc',
                 "Imagine moving to a completely new city for your first job. You barely know the streets, have no relatives nearby, and don't know anyone who can guide you."
@@ -53,7 +56,7 @@ export const LandingPage = () => {
             <div className="pt-6">
               <button
                 onClick={scrollToStory}
-                className="group inline-flex items-center space-x-2.5 text-xs font-sans tracking-[0.2em] font-medium text-[#7D756F] hover:text-[#831826] transition cursor-pointer"
+                className="group inline-flex items-center space-x-2.5 text-xs font-sans tracking-[0.2em] font-semibold text-[#554A44] hover:text-[#831826] transition cursor-pointer"
               >
                 <span>{t('landing.followFootsteps', 'FOLLOW THE FOOTSTEPS')}</span>
                 <ChevronDown className="w-4 h-4 text-[#831826] group-hover:translate-y-1 transition-transform duration-300" />
@@ -95,7 +98,7 @@ export const LandingPage = () => {
             </div>
 
             {/* Elegant faint outlined circle and gold dot */}
-            <div className="absolute w-[22rem] h-[22rem] sm:w-[26rem] sm:h-[26rem] rounded-full border border-[#DFD3C3] pointer-events-none -z-0">
+            <div className="absolute w-[22rem] h-[22rem] sm:w-[26rem] sm:h-[26rem] rounded-full border border-[#C5A880]/55 pointer-events-none -z-0 animate-[spin_32s_linear_infinite]">
               <div className="absolute top-10 right-8 w-3 h-3 rounded-full bg-[#E5A952] shadow-sm" />
             </div>
 

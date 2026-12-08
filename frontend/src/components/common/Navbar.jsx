@@ -28,11 +28,19 @@ export const Navbar = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notificationBoxOpen, setNotificationBoxOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [hasScrolled, setHasScrolled] = useState(window.scrollY > 24);
 
   const notificationsRef = useRef(null);
   const userMenuRef = useRef(null);
   const navigate = useNavigate();
   const location = useLocation();
+  const isLandingPage = location.pathname === '/';
+
+  useEffect(() => {
+    const handleScroll = () => setHasScrolled(window.scrollY > 24);
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
 
   // Close popovers on click outside
   useEffect(() => {
@@ -76,7 +84,7 @@ export const Navbar = () => {
   };
 
   return (
-    <nav className="bg-[#FAF6EE]/95 backdrop-blur-md border-b border-[#EAE2D5] text-[#2E2A29] sticky top-0 z-50 shadow-sm transition-all duration-300">
+    <nav className={`${isLandingPage ? (hasScrolled ? 'fixed top-0 left-0 right-0' : 'absolute top-0 left-0 right-0') : 'sticky top-0'} z-50 text-[#2E2A29] transition-all duration-300 ${isLandingPage && !hasScrolled && !mobileMenuOpen ? 'bg-transparent border-b border-transparent shadow-none backdrop-blur-0' : 'bg-[#FAF6EE]/95 backdrop-blur-md border-b border-[#EAE2D5] shadow-sm'}`}>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16">
           {/* Brand Logo & Name (Far Left, Clean Size, L & M Capital) */}
