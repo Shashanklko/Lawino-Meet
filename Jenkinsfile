@@ -139,6 +139,7 @@ pipeline {
                     withEnv(["BACKEND_MODULE_LIST=${modules}", "MAVEN_SKIP_ARGS=${skip}"]) {
                         sh '''
                             set -eu
+                            MAVEN_SKIP_ARGS="${MAVEN_SKIP_ARGS:-}"
                             M2_REPO="$WORKSPACE/.m2/repository"
                             mkdir -p "$M2_REPO"
                             echo "Maven local repository: $M2_REPO"
