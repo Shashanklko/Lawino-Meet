@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   MessageSquare,
   ArrowRight,
+  ArrowLeft,
   Video,
   Building,
   Lock,
@@ -385,6 +386,15 @@ export const LawyerProfilePage = () => {
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 pb-16">
+      <button
+        type="button"
+        onClick={() => navigate(-1)}
+        aria-label="Go back"
+        title="Go back"
+        className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-stone-200 bg-white text-stone-600 shadow-xs transition hover:border-[#831826]/30 hover:bg-[#831826]/5 hover:text-[#831826]"
+      >
+        <ArrowLeft className="h-4 w-4" />
+      </button>
       {/* =========================================================================
           HERO PROFILE CARD (Rich Detail, Bar Council Badge, Contact Quick Bar)
           ========================================================================= */}

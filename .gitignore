@@ -6,6 +6,8 @@ replay_pid*
 
 # Logs
 *.log
+.jenkins-ci-state
+.jenkins-ci-state.tmp
 
 # Build artifacts
 *.jar

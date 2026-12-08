@@ -656,27 +656,27 @@ export const LawyerDiscoveryPage = () => {
               /* =================================================================
                  GRID VIEW (Sleek SaaS Cards)
                  ================================================================= */
-              <div className="grid min-h-0 flex-1 auto-rows-max content-start grid-cols-1 items-start gap-4 overflow-y-auto pr-1 lg:grid-cols-2">
+              <div className="grid min-h-0 flex-1 auto-rows-max content-start grid-cols-1 items-stretch gap-4 overflow-y-auto pr-1 lg:grid-cols-2">
                 {filteredAndSortedLawyers.map((adv) => (
                   <div
                     key={adv.publicId}
-                    className="h-fit self-start bg-white rounded-2xl border border-[#E8E2D8] hover:border-[#831826]/70 hover:shadow-md transition-all duration-200 p-5 flex flex-col gap-4 group"
+                    className="h-[17rem] overflow-hidden bg-white rounded-2xl border border-[#E8E2D8] hover:border-[#831826]/70 hover:shadow-md transition-all duration-200 p-5 flex flex-col justify-between gap-4 group"
                   >
                     <div className="space-y-3">
                       {/* Top Row: Avatar, Name, Verification, Rate */}
                       <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-center space-x-3">
+                        <div className="flex min-w-0 flex-1 items-center gap-3">
                           <div className="w-11 h-11 rounded-xl bg-[#480E17] text-[#E5A952] font-serif font-bold flex items-center justify-center text-base shadow-xs shrink-0">
                             {adv.fullName?.[0]?.toUpperCase() || 'A'}
                           </div>
-                          <div>
-                            <div className="flex items-center space-x-1.5">
-                              <h3 className="text-sm font-serif font-bold text-[#2E2A29] group-hover:text-[#831826] transition">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex min-w-0 items-center gap-1.5">
+                              <h3 className="truncate text-sm font-serif font-bold text-[#2E2A29] group-hover:text-[#831826] transition" title={adv.fullName}>
                                 {adv.fullName}
                               </h3>
                               <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" title="State Bar Verified" />
                             </div>
-                            <span className="text-[11px] text-[#8C847E] font-mono block">
+                            <span className="line-clamp-2 text-[11px] text-[#8C847E] font-mono block" title={`Bar ID: ${adv.barCouncilNumber}`}>
                               Bar ID: <strong className="text-[#524B47] font-semibold">{adv.barCouncilNumber}</strong>
                             </span>
                           </div>
@@ -692,22 +692,22 @@ export const LawyerDiscoveryPage = () => {
                       </div>
 
                       {/* Bio */}
-                      <p className="text-xs text-[#524B47] line-clamp-2 leading-relaxed">
+                      <p className="min-h-[2.25rem] text-xs text-[#524B47] line-clamp-2 leading-relaxed" title={adv.bio}>
                         {adv.bio}
                       </p>
 
                       {/* Metadata Pills: Category, City, Exp, Rating */}
-                      <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                        <span className="px-2 py-0.5 rounded-md bg-[#831826]/10 text-[#831826] text-[10px] font-medium">
+                      <div className="flex max-h-12 flex-wrap items-center gap-1.5 overflow-hidden pt-1">
+                        <span className="max-w-[11rem] truncate px-2 py-0.5 rounded-md bg-[#831826]/10 text-[#831826] text-[10px] font-medium" title={(adv.specialization || 'GENERAL').replace(/_/g, ' ')}>
                           {(adv.specialization || 'GENERAL').replace(/_/g, ' ')}
                         </span>
                         <span className="px-2 py-0.5 rounded-md bg-[#FAF7F2] text-[#524B47] text-[10px] font-medium border border-[#E8E2D8]">
                           {adv.yearsOfExperience} Yrs Exp
                         </span>
                         {adv.city && (
-                          <span className="px-2 py-0.5 rounded-md bg-[#FAF7F2] text-[#524B47] text-[10px] font-medium border border-[#E8E2D8] flex items-center space-x-1">
+                          <span className="max-w-32 truncate px-2 py-0.5 rounded-md bg-[#FAF7F2] text-[#524B47] text-[10px] font-medium border border-[#E8E2D8] flex items-center space-x-1">
                             <MapPin className="w-2.5 h-2.5 text-[#831826]" />
-                            <span>{adv.city}</span>
+                            <span className="truncate">{adv.city}</span>
                           </span>
                         )}
                         <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-900 border border-amber-200 text-[10px] font-medium flex items-center space-x-1 ml-auto">
