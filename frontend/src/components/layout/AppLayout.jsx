@@ -19,6 +19,7 @@ export const AppLayout = () => {
 
   const isMeeting = location.pathname.startsWith('/meeting');
   const isAuthRoute = location.pathname === '/login' || location.pathname === '/register';
+  const isLawyerDirectory = location.pathname === '/lawyers';
 
   // Check if current route is part of the Lawyer / Client / Firm CRM workspace
   const isCrmRoute =
@@ -72,7 +73,9 @@ export const AppLayout = () => {
             className={`flex-1 min-w-0 ${
               isMessagesRoute
                 ? `h-full overflow-hidden p-0 sm:p-4 ${mobileThreadOpen ? 'pb-0' : 'pb-14'} md:pb-0 w-full max-w-7xl mx-auto flex flex-col`
-                : 'overflow-y-auto p-3 sm:p-6 pb-28 md:pb-12 w-full max-w-7xl mx-auto'
+                : isLawyerDirectory
+                  ? 'flex-1 min-h-0 w-full max-w-7xl mx-auto overflow-hidden p-3 sm:p-6 pb-28 md:pb-6 flex flex-col'
+                  : 'overflow-y-auto p-3 sm:p-6 pb-28 md:pb-12 w-full max-w-7xl mx-auto'
             }`}
           >
             <ErrorBoundary>

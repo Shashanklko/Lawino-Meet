@@ -25,7 +25,13 @@ import {
   Trash2,
   Ban,
 } from 'lucide-react';
-import { useChat } from '../context/ChatContext';
+import {
+  CHAT_ATTACHMENT_ACCEPT,
+  CHAT_ATTACHMENT_MAX_BYTES,
+  CHAT_ATTACHMENT_MAX_LABEL,
+  getChatAttachmentErrorMessage,
+  useChat,
+} from '../context/ChatContext';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { appointmentApi } from '../api/appointmentApi';
@@ -71,6 +77,7 @@ export const MessagesPage = () => {
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
   const [paymentSuccessToast, setPaymentSuccessToast] = useState('');
   const [isUploadingFile, setIsUploadingFile] = useState(false);
+  const [uploadError, setUploadError] = useState('');
   const [isSendingMessage, setIsSendingMessage] = useState(false);
   const messagesEndRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -275,12 +282,22 @@ export const MessagesPage = () => {
 
   const handleFileSelect = async (e) => {
     const file = e.target.files?.[0];
-    if (!file || isSessionConcluded || isChatLocked) return;
+    if (!file) return;
+    setUploadError('');
+    if (file.size > CHAT_ATTACHMENT_MAX_BYTES) {
+      setUploadError(`This file exceeds the ${CHAT_ATTACHMENT_MAX_LABEL} upload limit. Choose a smaller file.`);
+      e.target.value = '';
+      return;
+    }
+    if (isSessionConcluded || isChatLocked) {
+      e.target.value = '';
+      return;
+    }
     try {
       setIsUploadingFile(true);
       await sendAttachment(file);
     } catch (err) {
-      console.error('Failed to upload file attachment:', err);
+      setUploadError(getChatAttachmentErrorMessage(err));
     } finally {
       setIsUploadingFile(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -762,6 +779,9 @@ export const MessagesPage = () => {
                         key={m.publicId || m.id || Math.random()}
                         className={`flex flex-col group ${isMe ? 'items-end' : 'items-start'} transition-all`}
                       >
+                        <span className={`mb-1 px-1 text-[10px] font-semibold ${isMe ? 'text-stone-500' : 'text-[var(--bg-primary)]'}`}>
+                          {senderDisplayName}
+                        </span>
                         <div className={`flex items-end space-x-1.5 max-w-[85%] sm:max-w-[75%] ${isMe ? 'flex-row-reverse space-x-reverse' : 'flex-row'}`}>
                           <div
                             className={`rounded-2xl px-3.5 sm:px-4 py-2 sm:py-2.5 text-xs shadow-xs relative transition-all ${
@@ -810,7 +830,7 @@ export const MessagesPage = () => {
                                 {/* Attachment Link / Card if present */}
                                 {m.attachmentUrl && (() => {
                                   const safeUrl = resolveAttachmentViewUrl(m.attachmentUrl);
-                                  const isImg = m.messageType === 'IMAGE' || m.attachmentType?.startsWith('image/') || /\.(png|jpe?g|webp|gif|svg)$/i.test(m.attachmentName || m.attachmentUrl || '');
+                                  const isImg = m.messageType === 'IMAGE' || m.attachmentType?.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(m.attachmentName || m.attachmentUrl || '');
 
                                   return (
                                     <div className="mb-1.5">
@@ -999,10 +1019,16 @@ export const MessagesPage = () => {
                       </div>
                     )}
 
+                    {uploadError && (
+                      <p role="alert" className="mb-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] text-rose-800">
+                        {uploadError}
+                      </p>
+                    )}
                     <form onSubmit={handleSendMessage} className="flex items-center space-x-1.5 sm:space-x-2">
                       <input
                         type="file"
                         ref={fileInputRef}
+                        accept={CHAT_ATTACHMENT_ACCEPT}
                         onChange={handleFileSelect}
                         className="hidden"
                       />
@@ -1011,7 +1037,7 @@ export const MessagesPage = () => {
                         onClick={() => fileInputRef.current?.click()}
                         disabled={isUploadingFile}
                         className="p-2 sm:p-2.5 rounded-xl border border-stone-200 text-stone-600 hover:text-stone-900 hover:bg-stone-100 transition cursor-pointer shrink-0 disabled:opacity-40"
-                        title="Attach document or notice (PDF, JPG, PNG)"
+                        title={`Attach an image or document (maximum ${CHAT_ATTACHMENT_MAX_LABEL})`}
                       >
                         <Paperclip className="w-4 h-4" />
                       </button>

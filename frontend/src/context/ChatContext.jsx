@@ -6,6 +6,50 @@ import { chatApi } from '../api/chatApi';
 
 const ChatContext = createContext(null);
 
+export const CHAT_ATTACHMENT_MAX_BYTES = 20 * 1024 * 1024;
+export const CHAT_ATTACHMENT_MAX_LABEL = '20 MB';
+export const CHAT_ATTACHMENT_ACCEPT = 'image/jpeg,image/png,image/webp,image/gif,image/bmp,image/avif,.pdf,.doc,.docx,.txt,.rtf,.xls,.xlsx,.ppt,.pptx';
+
+const SUPPORTED_IMAGE_TYPES = new Set([
+  'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/bmp', 'image/avif',
+]);
+const SUPPORTED_ATTACHMENT_EXTENSIONS = /\.(png|jpe?g|webp|gif|bmp|avif|pdf|docx?|txt|rtf|xlsx?|pptx?)$/i;
+
+export const getChatAttachmentErrorMessage = (error) => {
+  const serverMessage = error?.response?.data?.message || error?.response?.data?.error;
+  const errorText = `${error?.message || ''} ${serverMessage || ''}`;
+
+  if (
+    error?.response?.status === 413 ||
+    error?.code === 'CHAT_FILE_TOO_LARGE' ||
+    /file.?size|request.?size|too large|exceeds?.{0,20}size/i.test(errorText)
+  ) {
+    return `This file exceeds the ${CHAT_ATTACHMENT_MAX_LABEL} upload limit. Choose a smaller file.`;
+  }
+
+  if (error?.code === 'UNSUPPORTED_CHAT_FILE_TYPE') {
+    return 'Choose a JPG, PNG, WebP, GIF, BMP, AVIF image or a supported document.';
+  }
+
+  return serverMessage || error?.message || 'Could not upload this file. Please try again.';
+};
+
+const validateChatAttachment = (file) => {
+  if (file.size > CHAT_ATTACHMENT_MAX_BYTES) {
+    const error = new Error(`Files must be ${CHAT_ATTACHMENT_MAX_LABEL} or smaller.`);
+    error.code = 'CHAT_FILE_TOO_LARGE';
+    throw error;
+  }
+
+  const fileExtensionIsSupported = SUPPORTED_ATTACHMENT_EXTENSIONS.test(file.name || '');
+  const imageTypeIsSupported = SUPPORTED_IMAGE_TYPES.has((file.type || '').toLowerCase());
+  if (!fileExtensionIsSupported && !imageTypeIsSupported) {
+    const error = new Error('Choose a JPG, PNG, WebP, GIF, BMP, AVIF image or a supported document.');
+    error.code = 'UNSUPPORTED_CHAT_FILE_TYPE';
+    throw error;
+  }
+};
+
 const KNOWN_USERS = {
   adv_raghavan: {
     fullName: 'Adv. Raghavan Nambiar',
@@ -448,9 +492,9 @@ export const ChatProvider = ({ children }) => {
 
   const sendAttachment = async (file, caption = '') => {
     if (!activeConversation || !file) return;
+    validateChatAttachment(file);
     if (activeConversation.isClosed) {
-      console.warn('Consultation concluded. File attachment disabled.');
-      return;
+      throw new Error('This consultation is closed. File attachments are disabled.');
     }
     try {
       const res = await chatApi.uploadAttachment(activeConversation.publicId, file, caption);
@@ -459,21 +503,9 @@ export const ChatProvider = ({ children }) => {
         fetchConversations();
         return res.data;
       }
+      throw new Error(res?.message || 'The file could not be uploaded. Please try again.');
     } catch (err) {
-      console.warn('Backend upload not available, showing preview:', err);
-      const localMsg = {
-        publicId: `msg-doc-${Date.now()}`,
-        senderUserPublicId: user?.publicId || 'client',
-        senderUsername: user?.username || 'me',
-        content: caption || `[Document: ${file.name}]`,
-        attachmentUrl: URL.createObjectURL(file),
-        attachmentName: file.name,
-        attachmentType: file.type,
-        attachmentSize: file.size,
-        messageType: file.type?.startsWith('image/') ? 'IMAGE' : 'FILE',
-        createdAt: new Date().toISOString(),
-      };
-      setMessages((prev) => [...prev, localMsg]);
+      throw err;
     }
   };
 

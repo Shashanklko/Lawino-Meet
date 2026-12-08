@@ -26,7 +26,7 @@ import { useLanguage } from '../../context/LanguageContext';
 import { LanguageSelector } from '../common/LanguageSelector';
 
 export const CrmHeader = ({ onOpenMobileMenu }) => {
-  const { user, logout } = useAuth();
+  const { user, logout, isAuthenticated } = useAuth();
   const { notifications, unreadCount, markAsRead, markAllAsRead } = useNotifications();
   const { unreadTotal } = useChat();
   const { t } = useLanguage();
@@ -145,7 +145,7 @@ export const CrmHeader = ({ onOpenMobileMenu }) => {
         </div>
 
         {/* Messages Dedicated Page Shortcut (Hidden for Firm Admin) */}
-        {user?.role !== 'FIRM_ADMIN' && (
+        {isAuthenticated && user?.role !== 'FIRM_ADMIN' && (
           <Link
             to="/messages"
             className="relative p-2 rounded-lg text-stone-600 hover:text-[var(--bg-primary)] hover:bg-[var(--bg-cream-card)] transition"
@@ -161,7 +161,7 @@ export const CrmHeader = ({ onOpenMobileMenu }) => {
         )}
 
         {/* Small Notification Box Popover */}
-        <div className="relative" ref={notificationsRef}>
+        {isAuthenticated && <div className="relative" ref={notificationsRef}>
           <button
             type="button"
             onClick={() => {
@@ -230,7 +230,7 @@ export const CrmHeader = ({ onOpenMobileMenu }) => {
               </div>
             </div>
           )}
-        </div>
+        </div>}
 
         {/* Public Site Link */}
         <Link
@@ -242,7 +242,7 @@ export const CrmHeader = ({ onOpenMobileMenu }) => {
         </Link>
 
         {/* User Menu Dropdown */}
-        <div className="relative pl-1 sm:pl-2 border-l border-stone-200" ref={userMenuRef}>
+        {isAuthenticated ? <div className="relative pl-1 sm:pl-2 border-l border-stone-200" ref={userMenuRef}>
           <button
             type="button"
             onClick={() => {
@@ -348,7 +348,14 @@ export const CrmHeader = ({ onOpenMobileMenu }) => {
               </div>
             </div>
           )}
-        </div>
+        </div> : (
+          <Link
+            to="/login"
+            className="inline-flex items-center rounded-full bg-[var(--bg-primary)] px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:opacity-90"
+          >
+            Sign In
+          </Link>
+        )}
       </div>
     </header>
   );

@@ -14,6 +14,71 @@ export const NotificationProvider = ({ children }) => {
   // 3-Second Floating Notification Toast State
   const [activeToast, setActiveToast] = useState(null);
   const toastTimerRef = useRef(null);
+  const audioContextRef = useRef(null);
+  const audioReadyRef = useRef(false);
+  const lastUnreadCountRef = useRef(null);
+
+  // Browsers only allow audio after a user gesture. Unlock once, then use a
+  // small synthesized chime so notifications need no downloaded sound asset.
+  useEffect(() => {
+    const unlockAudio = () => {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return;
+
+      try {
+        if (!audioContextRef.current) {
+          audioContextRef.current = new AudioContextClass();
+        }
+
+        const context = audioContextRef.current;
+        if (context.state === 'suspended') {
+          context.resume().then(() => {
+            audioReadyRef.current = true;
+          }).catch(() => {});
+        } else {
+          audioReadyRef.current = true;
+        }
+      } catch {
+        // Audio is optional; notification display must continue if unavailable.
+      }
+
+      document.removeEventListener('pointerdown', unlockAudio);
+      document.removeEventListener('keydown', unlockAudio);
+    };
+
+    document.addEventListener('pointerdown', unlockAudio);
+    document.addEventListener('keydown', unlockAudio);
+    return () => {
+      document.removeEventListener('pointerdown', unlockAudio);
+      document.removeEventListener('keydown', unlockAudio);
+    };
+  }, []);
+
+  const playNotificationSound = useCallback(() => {
+    const context = audioContextRef.current;
+    if (!context || !audioReadyRef.current) return;
+
+    try {
+      const startAt = context.currentTime;
+      [880, 1174].forEach((frequency, index) => {
+        const noteStart = startAt + index * 0.1;
+        const oscillator = context.createOscillator();
+        const gain = context.createGain();
+
+        oscillator.type = 'sine';
+        oscillator.frequency.setValueAtTime(frequency, noteStart);
+        gain.gain.setValueAtTime(0.0001, noteStart);
+        gain.gain.exponentialRampToValueAtTime(0.12, noteStart + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, noteStart + 0.2);
+        oscillator.connect(gain);
+        gain.connect(context.destination);
+        oscillator.start(noteStart);
+        oscillator.stop(noteStart + 0.21);
+      });
+    } catch {
+      // Ignore audio device or browser errors and keep the toast visible.
+    }
+  }, []);
 
   const showNotificationToast = useCallback((notif) => {
     if (toastTimerRef.current) {
@@ -30,6 +95,10 @@ export const NotificationProvider = ({ children }) => {
     };
 
     setActiveToast(toastItem);
+    playNotificationSound();
+    if (lastUnreadCountRef.current !== null) {
+      lastUnreadCountRef.current += 1;
+    }
 
     // Prepend to notifications list
     setNotifications((prev) => [
@@ -49,7 +118,7 @@ export const NotificationProvider = ({ children }) => {
     toastTimerRef.current = setTimeout(() => {
       setActiveToast(null);
     }, 3000);
-  }, []);
+  }, [playNotificationSound]);
 
   const closeToast = useCallback(() => {
     if (toastTimerRef.current) {
@@ -66,12 +135,16 @@ export const NotificationProvider = ({ children }) => {
         const count = typeof res.data?.unreadCount === 'number'
           ? res.data.unreadCount
           : (typeof res.data === 'number' ? res.data : 0);
+        if (lastUnreadCountRef.current !== null && count > lastUnreadCountRef.current) {
+          playNotificationSound();
+        }
+        lastUnreadCountRef.current = count;
         setUnreadCount(count);
       }
     } catch {
       // Keep count
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, playNotificationSound]);
 
   const fetchNotifications = useCallback(async (page = 0, size = 15) => {
     if (!isAuthenticated) return;
@@ -96,6 +169,9 @@ export const NotificationProvider = ({ children }) => {
     setNotifications((prev) =>
       prev.map((n) => (n.publicId === notificationPublicId ? { ...n, isRead: true } : n))
     );
+    if (lastUnreadCountRef.current !== null) {
+      lastUnreadCountRef.current = Math.max(0, lastUnreadCountRef.current - 1);
+    }
     setUnreadCount((prev) => Math.max(0, prev - 1));
   };
 
@@ -106,6 +182,7 @@ export const NotificationProvider = ({ children }) => {
       // Mock local fallback
     }
     setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+    lastUnreadCountRef.current = 0;
     setUnreadCount(0);
   };
 
@@ -118,6 +195,7 @@ export const NotificationProvider = ({ children }) => {
     } else {
       setNotifications([]);
       setUnreadCount(0);
+      lastUnreadCountRef.current = null;
     }
   }, [isAuthenticated, fetchUnreadCount, fetchNotifications]);
 

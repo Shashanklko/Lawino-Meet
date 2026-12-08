@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   Search,
@@ -12,7 +12,6 @@ import {
   Video,
   Building,
   RotateCcw,
-  SlidersHorizontal,
   ChevronDown,
   X,
   Briefcase,
@@ -46,19 +45,29 @@ const PRICE_RANGES = [
   { id: 'ABOVE_5000', label: '₹5,000+', min: 5000, max: Infinity },
 ];
 
-// Major Indian Legal Hubs / Locations
+// Cities across Indian states and union territories
 const POPULAR_LOCATIONS = [
-  'All Cities',
-  'Delhi NCR',
-  'Mumbai',
-  'Bengaluru',
-  'Hyderabad',
-  'Chennai',
-  'Kolkata',
-  'Pune',
-  'Jaipur',
-  'Chandigarh',
-  'Ahmedabad',
+  'Delhi', 'Mumbai', 'Bengaluru', 'Hyderabad', 'Chennai', 'Kolkata', 'Pune', 'Ahmedabad', 'Jaipur', 'Chandigarh',
+  'Agartala', 'Agra', 'Aizawl', 'Ajmer', 'Alappuzha', 'Alwar', 'Amritsar',
+  'Anantapur', 'Asansol', 'Aurangabad', 'Bareilly', 'Belagavi', 'Berhampur',
+  'Bhagalpur', 'Bhilai', 'Bhopal', 'Bhubaneswar', 'Bikaner', 'Bilaspur', 'Bokaro',
+  'Chittoor', 'Coimbatore', 'Cuttack', 'Daman', 'Darjeeling', 'Dehradun',
+  'Dhanbad', 'Dharamshala', 'Dibrugarh', 'Dimapur', 'Durgapur', 'Erode',
+  'Faridabad', 'Gandhinagar', 'Gangtok', 'Gaya', 'Ghaziabad', 'Gorakhpur', 'Guntur',
+  'Gurugram', 'Guwahati', 'Gwalior', 'Haridwar', 'Hisar', 'Howrah', 'Hubballi',
+  'Imphal', 'Indore', 'Itanagar', 'Jabalpur', 'Jalandhar', 'Jammu', 'Jamnagar',
+  'Jamshedpur', 'Jhansi', 'Jodhpur', 'Jorhat', 'Kakinada', 'Kalaburagi', 'Kanpur', 'Kannur',
+  'Karnal', 'Kavaratti', 'Kochi', 'Kohima', 'Kollam', 'Kolhapur', 'Kota',
+  'Kozhikode', 'Kullu', 'Kurnool', 'Leh', 'Lucknow', 'Ludhiana', 'Madurai', 'Mahbubnagar',
+  'Mangaluru', 'Margao', 'Mathura', 'Meerut', 'Mira-Bhayandar', 'Mohali',
+  'Muzaffarpur', 'Mysuru', 'Nagaon', 'Nagpur', 'Nainital', 'Nashik', 'Navi Mumbai',
+  'Nellore', 'Noida', 'Palakkad', 'Panaji', 'Panipat', 'Pasighat', 'Patiala', 'Patna', 'Port Blair',
+  'Puducherry', 'Raipur', 'Rajahmundry', 'Rajkot', 'Ranchi', 'Rourkela', 'Rishikesh',
+  'Rohtak', 'Roorkee', 'Salem', 'Sambalpur', 'Sangli', 'Shillong', 'Shimla', 'Silchar',
+  'Siliguri', 'Solapur', 'Sonipat', 'Srinagar', 'Surat', 'Tiruchirappalli', 'Tirunelveli',
+  'Thane', 'Thanjavur', 'Thiruvananthapuram', 'Thrissur', 'Tirupati', 'Udaipur', 'Ujjain',
+  'Vadodara', 'Varanasi', 'Vasco da Gama', 'Vellore', 'Vijayawada', 'Visakhapatnam', 'Silvassa',
+  'Warangal',
 ];
 
 // Minimum Experience Options
@@ -68,6 +77,43 @@ const EXPERIENCE_OPTIONS = [
   { id: 10, label: '10+ Years' },
   { id: 15, label: '15+ Years' },
 ];
+
+const FilterDropdownTab = ({ label, active, open, onToggle, children }) => (
+  <div className="relative shrink-0">
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={open}
+      className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition ${
+        open || active
+          ? 'border-[#831826]/40 bg-[#831826]/[0.06] text-[#831826]'
+          : 'border-[#E8E2D8] bg-white text-[#524B47] hover:border-[#CFC3B5] hover:bg-[#FAF7F2]'
+      }`}
+    >
+      <span>{label}</span>
+      {active && <span className="h-1.5 w-1.5 rounded-full bg-[#831826]" />}
+      <ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? 'rotate-180' : ''}`} />
+    </button>
+    {open && (
+      <div className="absolute left-0 top-[calc(100%+8px)] z-50 max-h-[min(34rem,calc(100vh-7rem))] w-64 overflow-y-auto rounded-2xl border border-[#E8E2D8] bg-white p-2 shadow-xl">
+        {children}
+      </div>
+    )}
+  </div>
+);
+
+const FilterDropdownOption = ({ selected, children, onClick }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-xs transition ${
+      selected ? 'bg-[#831826] font-medium text-white' : 'text-[#524B47] hover:bg-[#FAF7F2]'
+    }`}
+  >
+    <span>{children}</span>
+    {selected && <Check className="h-3.5 w-3.5 shrink-0" />}
+  </button>
+);
 
 const normalizeLawyer = (adv) => {
   const hourlyRate = Number(adv.hourlyRate) || (adv.services?.[0]?.consultationFee) || 1500;
@@ -111,6 +157,7 @@ export const LawyerDiscoveryPage = () => {
   const [selectedCategory, setSelectedCategory] = useState(paramCategory);
   const [selectedRange, setSelectedRange] = useState(paramRange);
   const [selectedCity, setSelectedCity] = useState(paramCity);
+  const [locationSearch, setLocationSearch] = useState('');
   const [consultationMode, setConsultationMode] = useState(paramMode);
   const [minExp, setMinExp] = useState(0);
   const [searchQuery, setSearchQuery] = useState(paramQuery);
@@ -121,9 +168,28 @@ export const LawyerDiscoveryPage = () => {
 
   const [rawApiLawyers, setRawApiLawyers] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
+  const [openFilter, setOpenFilter] = useState(null);
+  const filterBarRef = useRef(null);
 
   const { openChatWithUser } = useChat();
+
+  useEffect(() => {
+    if (!openFilter) return undefined;
+
+    const closeOnOutsideClick = (event) => {
+      if (!filterBarRef.current?.contains(event.target)) setOpenFilter(null);
+    };
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') setOpenFilter(null);
+    };
+
+    document.addEventListener('pointerdown', closeOnOutsideClick);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsideClick);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [openFilter]);
 
   // Sync state if URL query params change
   useEffect(() => {
@@ -135,7 +201,7 @@ export const LawyerDiscoveryPage = () => {
   }, [paramCategory, paramMode, paramCity, paramRange, paramQuery]);
 
   // Fetch from live backend search API if reachable
-  const fetchLawyers = async () => {
+  const fetchLawyers = useCallback(async () => {
     setLoading(true);
     try {
       const params = {};
@@ -155,11 +221,12 @@ export const LawyerDiscoveryPage = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [selectedCategory, selectedCity, searchQuery]);
 
   useEffect(() => {
-    fetchLawyers();
-  }, [selectedCategory, selectedCity]);
+    const timer = window.setTimeout(fetchLawyers, 300);
+    return () => window.clearTimeout(timer);
+  }, [fetchLawyers]);
 
   // Direct live API data from database
   const allAdvocates = useMemo(() => {
@@ -238,6 +305,7 @@ export const LawyerDiscoveryPage = () => {
     setSelectedCategory('ALL');
     setSelectedRange('ALL');
     setSelectedCity('All Cities');
+    setLocationSearch('');
     setConsultationMode('ALL');
     setMinExp(0);
     setSearchQuery('');
@@ -253,21 +321,25 @@ export const LawyerDiscoveryPage = () => {
     minExp > 0 ||
     searchQuery.trim() !== '';
 
+  const visibleLocations = POPULAR_LOCATIONS
+    .filter((city) => city.toLowerCase().includes(locationSearch.trim().toLowerCase()))
+    .slice(0, 10);
+
   return (
-    <div className="text-[#2E2A29] selection:bg-[#831826]/15 selection:text-[#831826] space-y-6">
+    <div className="flex h-full min-h-0 flex-1 flex-col space-y-4 text-[#2E2A29] selection:bg-[#831826]/15 selection:text-[#831826] sm:space-y-6">
       {/* =========================================================================
           TOP SEARCH BAR & CONTROLS CARD
           ========================================================================= */}
-      <div className="border border-[#E8E2D8] bg-white rounded-2xl shadow-xs p-4 sm:p-5">
+      <div className="flex-none border border-[#E8E2D8] bg-white rounded-2xl shadow-xs p-4 sm:p-5">
         <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
             {/* Search Input with Shortcut Icon */}
-            <div className="relative flex-1 max-w-2xl">
+            <div className="relative flex-1">
               <Search className="w-4 h-4 text-[#8C847E] absolute left-3.5 top-3" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search by advocate name, legal specialty, court, or city..."
+                placeholder="Search by name, location, or practice area..."
                 className="w-full bg-[#FAF7F2] text-sm text-[#2E2A29] pl-10 pr-10 py-2.5 rounded-xl border border-[#E8E2D8] placeholder:text-[#8C847E] focus:outline-none focus:border-[#831826] focus:bg-white transition"
               />
               {searchQuery && (
@@ -281,21 +353,8 @@ export const LawyerDiscoveryPage = () => {
               )}
             </div>
 
-            {/* Quick Controls: View Toggle, Sort By, Mobile Filter Trigger */}
+            {/* Quick Controls: Sort By and View Toggle */}
             <div className="flex items-center space-x-3 shrink-0 justify-between md:justify-end">
-              {/* Mobile Filter Toggle */}
-              <button
-                type="button"
-                onClick={() => setMobileFilterOpen(!mobileFilterOpen)}
-                className="md:hidden inline-flex items-center space-x-1.5 px-3 py-2 rounded-xl border border-[#E8E2D8] text-xs font-medium text-[#524B47] hover:bg-[#FAF7F2]"
-              >
-                <SlidersHorizontal className="w-3.5 h-3.5" />
-                <span>Filters</span>
-                {hasActiveFilters && (
-                  <span className="w-2 h-2 rounded-full bg-[#831826]" />
-                )}
-              </button>
-
               {/* Sort By Dropdown */}
               <div className="flex items-center space-x-1.5 text-xs text-[#524B47]">
                 <span className="hidden sm:inline font-medium text-[#8C847E]">Sort:</span>
@@ -339,6 +398,135 @@ export const LawyerDiscoveryPage = () => {
                   <List className="w-3.5 h-3.5" />
                 </button>
               </div>
+            </div>
+          </div>
+
+          <div ref={filterBarRef} className="relative mt-4 border-t border-[#E8E2D8] pt-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <FilterDropdownTab
+                label="Categories"
+                active={selectedCategory !== 'ALL'}
+                open={openFilter === 'category'}
+                onToggle={() => setOpenFilter(openFilter === 'category' ? null : 'category')}
+              >
+                {CATEGORIES.map((category) => (
+                  <FilterDropdownOption
+                    key={category.id}
+                    selected={selectedCategory === category.id}
+                    onClick={() => { setSelectedCategory(category.id); setOpenFilter(null); }}
+                  >
+                    {category.label}
+                  </FilterDropdownOption>
+                ))}
+              </FilterDropdownTab>
+
+              <FilterDropdownTab
+                label="Budget & Fees"
+                active={selectedRange !== 'ALL'}
+                open={openFilter === 'budget'}
+                onToggle={() => setOpenFilter(openFilter === 'budget' ? null : 'budget')}
+              >
+                {PRICE_RANGES.map((range) => (
+                  <FilterDropdownOption
+                    key={range.id}
+                    selected={selectedRange === range.id}
+                    onClick={() => { setSelectedRange(range.id); setOpenFilter(null); }}
+                  >
+                    {range.label}
+                  </FilterDropdownOption>
+                ))}
+              </FilterDropdownTab>
+
+              <FilterDropdownTab
+                label="Location"
+                active={selectedCity !== 'All Cities'}
+                open={openFilter === 'location'}
+                onToggle={() => setOpenFilter(openFilter === 'location' ? null : 'location')}
+              >
+                <div className="sticky top-0 z-10 mb-1 bg-white pb-2">
+                  <div className="relative">
+                    <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-[#8C847E]" />
+                    <input
+                      type="search"
+                      value={locationSearch}
+                      onChange={(event) => setLocationSearch(event.target.value)}
+                      onClick={(event) => event.stopPropagation()}
+                      placeholder="Search for a city..."
+                      className="w-full rounded-lg border border-[#E8E2D8] bg-[#FAF7F2] py-2 pl-9 pr-3 text-xs text-[#2E2A29] placeholder:text-[#8C847E] focus:border-[#831826] focus:bg-white focus:outline-none"
+                      aria-label="Search cities"
+                    />
+                  </div>
+                </div>
+                <FilterDropdownOption
+                  selected={selectedCity === 'All Cities'}
+                  onClick={() => { setSelectedCity('All Cities'); setLocationSearch(''); setOpenFilter(null); }}
+                >
+                  All Cities
+                </FilterDropdownOption>
+                {visibleLocations.map((city) => (
+                  <FilterDropdownOption
+                    key={city}
+                    selected={selectedCity === city}
+                    onClick={() => { setSelectedCity(city); setLocationSearch(''); setOpenFilter(null); }}
+                  >
+                    {city}
+                  </FilterDropdownOption>
+                ))}
+                {visibleLocations.length === 0 && (
+                  <p className="px-3 py-3 text-xs text-[#8C847E]">No matching cities. Try another spelling.</p>
+                )}
+                <p className="px-3 pb-1 pt-2 text-[10px] text-[#8C847E]">
+                  {locationSearch ? `Showing up to 10 matches from ${POPULAR_LOCATIONS.length} cities` : `Showing 10 popular cities from ${POPULAR_LOCATIONS.length} cities`}
+                </p>
+              </FilterDropdownTab>
+
+              <FilterDropdownTab
+                label="Consultation"
+                active={consultationMode !== 'ALL'}
+                open={openFilter === 'format'}
+                onToggle={() => setOpenFilter(openFilter === 'format' ? null : 'format')}
+              >
+                {[
+                  { id: 'ALL', label: 'Any format' },
+                  { id: 'ONLINE', label: 'Video consultation' },
+                  { id: 'OFFLINE', label: 'Chamber consultation' },
+                ].map((option) => (
+                  <FilterDropdownOption
+                    key={option.id}
+                    selected={consultationMode === option.id}
+                    onClick={() => { setConsultationMode(option.id); setOpenFilter(null); }}
+                  >
+                    {option.label}
+                  </FilterDropdownOption>
+                ))}
+              </FilterDropdownTab>
+
+              <FilterDropdownTab
+                label="More options"
+                active={minExp > 0}
+                open={openFilter === 'more'}
+                onToggle={() => setOpenFilter(openFilter === 'more' ? null : 'more')}
+              >
+                {EXPERIENCE_OPTIONS.map((option) => (
+                  <FilterDropdownOption
+                    key={option.id}
+                    selected={minExp === option.id}
+                    onClick={() => { setMinExp(option.id); setOpenFilter(null); }}
+                  >
+                    {option.label}
+                  </FilterDropdownOption>
+                ))}
+              </FilterDropdownTab>
+
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={handleResetFilters}
+                  className="ml-auto shrink-0 px-2 py-2 text-xs font-medium text-[#831826] hover:underline"
+                >
+                  Clear filters
+                </button>
+              )}
             </div>
           </div>
 
@@ -407,192 +595,14 @@ export const LawyerDiscoveryPage = () => {
         </div>
 
       {/* =========================================================================
-          MAIN 2-COLUMN SAAS LAYOUT (Filter Sidebar + Results Stream)
+          SEARCH RESULTS STREAM
           ========================================================================= */}
-      <div>
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
-          {/* =====================================================================
-              LEFT SIDEBAR: Engineered Filters Panel (Desktop Sidebar / Mobile Sheet)
-              ===================================================================== */}
-          <aside
-            className={`md:col-span-4 lg:col-span-3 space-y-6 bg-white border border-[#E8E2D8] rounded-2xl p-5 shadow-xs ${
-              mobileFilterOpen ? 'block' : 'hidden md:block'
-            }`}
-          >
-            {/* Sidebar Title & Reset */}
-            <div className="flex items-center justify-between pb-3 border-b border-[#E8E2D8]">
-              <div className="flex items-center space-x-2">
-                <SlidersHorizontal className="w-4 h-4 text-[#831826]" />
-                <h2 className="text-sm font-serif font-bold text-[#2E2A29]">Filter Directory</h2>
-              </div>
-              {hasActiveFilters && (
-                <button
-                  type="button"
-                  onClick={handleResetFilters}
-                  className="text-xs text-[#831826] hover:underline font-medium"
-                >
-                  Clear all
-                </button>
-              )}
-            </div>
-
-            {/* 1. Category / Practice Area */}
-            <div className="space-y-2">
-              <label className="text-[11px] font-sans font-bold uppercase tracking-wider text-[#8C847E] block">
-                Practice Area
-              </label>
-              <div className="space-y-1 max-h-56 overflow-y-auto pr-1">
-                {CATEGORIES.map((cat) => {
-                  const isSelected = selectedCategory === cat.id;
-                  return (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      onClick={() => setSelectedCategory(cat.id)}
-                      className={`w-full text-left px-3 py-2 rounded-xl text-xs flex items-center justify-between transition ${
-                        isSelected
-                          ? 'bg-[#831826] text-white font-medium shadow-xs'
-                          : 'text-[#524B47] hover:bg-[#FAF7F2] hover:text-[#2E2A29]'
-                      }`}
-                    >
-                      <span className="truncate">{cat.label}</span>
-                      {isSelected && <Check className="w-3.5 h-3.5 shrink-0" />}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* 2. Consultation Format (Segmented Control) */}
-            <div className="space-y-2 pt-2 border-t border-[#E8E2D8]">
-              <label className="text-[11px] font-sans font-bold uppercase tracking-wider text-[#8C847E] block">
-                Consultation Format
-              </label>
-              <div className="grid grid-cols-3 gap-1 bg-[#FAF7F2] p-1 rounded-xl border border-[#E8E2D8]">
-                <button
-                  type="button"
-                  onClick={() => setConsultationMode('ALL')}
-                  className={`py-1.5 text-[11px] font-sans font-medium rounded-lg transition ${
-                    consultationMode === 'ALL'
-                      ? 'bg-white text-[#831826] shadow-xs'
-                      : 'text-[#716B64] hover:text-[#2E2A29]'
-                  }`}
-                >
-                  All
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConsultationMode('ONLINE')}
-                  className={`py-1.5 text-[11px] font-sans font-medium rounded-lg flex items-center justify-center space-x-1 transition ${
-                    consultationMode === 'ONLINE'
-                      ? 'bg-white text-[#831826] shadow-xs'
-                      : 'text-[#716B64] hover:text-[#2E2A29]'
-                  }`}
-                >
-                  <Video className="w-3 h-3" />
-                  <span>Video</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConsultationMode('OFFLINE')}
-                  className={`py-1.5 text-[11px] font-sans font-medium rounded-lg flex items-center justify-center space-x-1 transition ${
-                    consultationMode === 'OFFLINE'
-                      ? 'bg-white text-[#831826] shadow-xs'
-                      : 'text-[#716B64] hover:text-[#2E2A29]'
-                  }`}
-                >
-                  <Building className="w-3 h-3" />
-                  <span>Chamber</span>
-                </button>
-              </div>
-            </div>
-
-            {/* 3. Fee Range Filter */}
-            <div className="space-y-2 pt-2 border-t border-[#E8E2D8]">
-              <label className="text-[11px] font-sans font-bold uppercase tracking-wider text-[#8C847E] block">
-                Retainer Budget
-              </label>
-              <div className="space-y-1">
-                {PRICE_RANGES.map((rng) => {
-                  const isSelected = selectedRange === rng.id;
-                  return (
-                    <label
-                      key={rng.id}
-                      className={`flex items-center space-x-2.5 px-3 py-1.5 rounded-lg text-xs cursor-pointer transition ${
-                        isSelected
-                          ? 'bg-[#831826]/10 text-[#831826] font-medium'
-                          : 'text-[#524B47] hover:bg-[#FAF7F2]'
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="price_range"
-                        checked={isSelected}
-                        onChange={() => setSelectedRange(rng.id)}
-                        className="text-[#831826] focus:ring-[#831826] accent-[#831826]"
-                      />
-                      <span>{rng.label}</span>
-                    </label>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* 4. Location / Jurisdiction */}
-            <div className="space-y-2 pt-2 border-t border-[#E8E2D8]">
-              <label className="text-[11px] font-sans font-bold uppercase tracking-wider text-[#8C847E] block">
-                Jurisdiction / City
-              </label>
-              <div className="relative">
-                <select
-                  value={selectedCity}
-                  onChange={(e) => setSelectedCity(e.target.value)}
-                  className="w-full appearance-none bg-[#FAF7F2] border border-[#E8E2D8] rounded-xl px-3 py-2 text-xs text-[#2E2A29] font-medium focus:outline-none focus:border-[#831826] cursor-pointer"
-                >
-                  {POPULAR_LOCATIONS.map((city) => (
-                    <option key={city} value={city}>
-                      {city}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown className="w-3.5 h-3.5 text-[#8C847E] absolute right-3 top-3 pointer-events-none" />
-              </div>
-            </div>
-
-            {/* 5. Experience Filter */}
-            <div className="space-y-2 pt-2 border-t border-[#E8E2D8]">
-              <label className="text-[11px] font-sans font-bold uppercase tracking-wider text-[#8C847E] block">
-                Experience Level
-              </label>
-              <div className="grid grid-cols-2 gap-1.5">
-                {EXPERIENCE_OPTIONS.map((exp) => (
-                  <button
-                    key={exp.id}
-                    type="button"
-                    onClick={() => setMinExp(exp.id)}
-                    className={`py-1.5 px-2 rounded-lg text-xs font-medium border text-center transition ${
-                      minExp === exp.id
-                        ? 'bg-[#831826] text-white border-[#831826]'
-                        : 'bg-[#FAF7F2] text-[#524B47] border-[#E8E2D8] hover:border-[#831826]'
-                    }`}
-                  >
-                    {exp.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Trust Assurance Badge */}
-            <div className="pt-3 border-t border-[#E8E2D8] text-[11px] text-[#716B64] flex items-center space-x-2">
-              <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span>100% State Bar Council Verified Advocates</span>
-            </div>
-          </aside>
-
+      <div className="relative flex-1 min-h-0">
+        <div className="grid h-full min-h-0 grid-cols-1 items-stretch">
           {/* =====================================================================
               RIGHT STREAM: Results Header & Advocates Cards / Rows
               ===================================================================== */}
-          <main className="md:col-span-8 lg:col-span-9 space-y-4">
+          <main className="flex min-h-0 flex-col space-y-4">
             {/* Results Counter Header */}
             <div className="flex items-center justify-between pb-2">
               <div>
@@ -620,7 +630,7 @@ export const LawyerDiscoveryPage = () => {
 
             {filteredAndSortedLawyers.length === 0 ? (
               /* Clean SaaS Empty State */
-              <div className="bg-white rounded-2xl border border-[#E8E2D8] p-16 text-center space-y-4">
+              <div className="flex flex-1 flex-col items-center justify-center bg-white rounded-2xl border border-[#E8E2D8] p-8 sm:p-16 text-center space-y-4">
                 <div className="w-12 h-12 rounded-full bg-[#FAF7F2] border border-[#E8E2D8] flex items-center justify-center mx-auto text-[#8C847E]">
                   <Search className="w-5 h-5" />
                 </div>
@@ -646,7 +656,7 @@ export const LawyerDiscoveryPage = () => {
               /* =================================================================
                  GRID VIEW (Sleek SaaS Cards)
                  ================================================================= */
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto pr-1 lg:grid-cols-2">
                 {filteredAndSortedLawyers.map((adv) => (
                   <div
                     key={adv.publicId}
@@ -749,7 +759,7 @@ export const LawyerDiscoveryPage = () => {
               /* =================================================================
                  LIST VIEW (High-Density Engineered Rows like Linear / GitHub)
                  ================================================================= */
-              <div className="bg-white rounded-2xl border border-[#E8E2D8] divide-y divide-[#E8E2D8] overflow-hidden shadow-xs">
+              <div className="min-h-0 flex-1 overflow-y-auto bg-white rounded-2xl border border-[#E8E2D8] divide-y divide-[#E8E2D8] shadow-xs">
                 {filteredAndSortedLawyers.map((adv) => (
                   <div
                     key={adv.publicId}

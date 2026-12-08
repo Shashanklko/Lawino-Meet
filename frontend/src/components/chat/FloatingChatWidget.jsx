@@ -13,10 +13,24 @@ import {
   Calendar,
   CheckCircle2,
 } from 'lucide-react';
-import { useChat } from '../../context/ChatContext';
+import {
+  CHAT_ATTACHMENT_ACCEPT,
+  CHAT_ATTACHMENT_MAX_LABEL,
+  getChatAttachmentErrorMessage,
+  useChat,
+} from '../../context/ChatContext';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useNavigate } from 'react-router-dom';
+
+const resolveAttachmentUrl = (url) => {
+  if (!url) return '#';
+  if (url.includes('X-Amz-Signature') || url.includes('X-Amz-Algorithm')) return url;
+  if (url.includes('.amazonaws.com/') || url.startsWith('/api/chat/files/')) {
+    return `/api/chat/attachments/view?url=${encodeURIComponent(url)}`;
+  }
+  return url;
+};
 
 export const FloatingChatWidget = () => {
   const { user, isAuthenticated } = useAuth();
@@ -26,6 +40,7 @@ export const FloatingChatWidget = () => {
     activeConversation,
     messages,
     sendMessage,
+    sendAttachment,
     selectConversation,
     unreadTotal,
   } = useChat();
@@ -39,7 +54,10 @@ export const FloatingChatWidget = () => {
     }
   });
   const [inputText, setInputText] = useState('');
+  const [isUploadingFile, setIsUploadingFile] = useState(false);
+  const [uploadError, setUploadError] = useState('');
   const messagesEndRef = useRef(null);
+  const fileInputRef = useRef(null);
   const navigate = useNavigate();
 
   const handleDismiss = () => {
@@ -68,6 +86,21 @@ export const FloatingChatWidget = () => {
     if (isSessionConcluded || !inputText.trim()) return;
     sendMessage(inputText.trim());
     setInputText('');
+  };
+
+  const handleFileSelect = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadError('');
+    setIsUploadingFile(true);
+    try {
+      await sendAttachment(file);
+    } catch (err) {
+      setUploadError(getChatAttachmentErrorMessage(err));
+    } finally {
+      setIsUploadingFile(false);
+      e.target.value = '';
+    }
   };
 
   const handleLaunchMeeting = () => {
@@ -166,7 +199,7 @@ export const FloatingChatWidget = () => {
                         : 'bg-white/80 text-stone-700 hover:bg-white border border-stone-200/60'
                     }`}
                   >
-                    {c.targetUser?.fullName?.split(' ')[1] || c.targetUser?.fullName}
+                    {c.targetUser?.fullName || 'Counsel'}
                   </button>
                 );
               })}
@@ -182,7 +215,15 @@ export const FloatingChatWidget = () => {
               </div>
             ) : (
               messages.map((msg) => {
-                const isMe = msg.senderPublicId === user?.publicId;
+                const senderId = msg.senderUserPublicId || msg.senderPublicId;
+                const isMe = senderId === user?.publicId || msg.senderUsername === user?.username;
+                const senderName = isMe
+                  ? (user?.fullName || 'You')
+                  : (activeConversation?.targetUser?.fullName || msg.senderName || msg.senderUsername || 'Counsel');
+                const attachmentUrl = resolveAttachmentUrl(msg.attachmentUrl);
+                const isImage = msg.messageType === 'IMAGE' ||
+                  msg.attachmentType?.startsWith('image/') ||
+                  /\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(msg.attachmentName || msg.attachmentUrl || '');
                 return (
                   <div
                     key={msg.publicId}
@@ -195,10 +236,28 @@ export const FloatingChatWidget = () => {
                           : 'bg-white text-stone-800 border border-stone-200/70 rounded-tl-none'
                       }`}
                     >
-                      {!isMe && (
-                        <p className="text-[10px] font-bold text-[var(--bg-primary)] mb-0.5">
-                          {msg.senderName}
-                        </p>
+                      <p className={`mb-0.5 text-[10px] font-bold ${isMe ? 'text-white/75' : 'text-[var(--bg-primary)]'}`}>
+                        {senderName}
+                      </p>
+                      {msg.attachmentUrl && isImage && (
+                        <a href={attachmentUrl} target="_blank" rel="noopener noreferrer" className="mb-1.5 block">
+                          <img
+                            src={attachmentUrl}
+                            alt={msg.attachmentName || 'Image attachment'}
+                            className="max-h-36 max-w-[200px] rounded-lg object-cover"
+                            loading="lazy"
+                          />
+                        </a>
+                      )}
+                      {msg.attachmentUrl && !isImage && (
+                        <a
+                          href={attachmentUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={`mb-1.5 block truncate rounded-lg px-2 py-1.5 underline ${isMe ? 'bg-white/10 text-white' : 'bg-stone-100 text-[var(--bg-primary)]'}`}
+                        >
+                          {msg.attachmentName || 'Open attached document'}
+                        </a>
                       )}
                       <p className="leading-relaxed font-sans">{msg.content}</p>
                       <div
@@ -245,26 +304,47 @@ export const FloatingChatWidget = () => {
               )}
             </div>
           ) : (
-            <form
-              onSubmit={handleSend}
-              className="p-3 bg-white border-t border-stone-200/70 flex items-center space-x-2 shrink-0"
-            >
-              <input
-                type="text"
-                value={inputText}
-                onChange={(e) => setInputText(e.target.value)}
-                placeholder="Type privileged message or query..."
-                className="flex-1 bg-[var(--bg-cream-soft)] border border-stone-200 rounded-xl px-3.5 py-2 text-xs text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-[var(--bg-primary)] focus:bg-white transition"
-              />
-              <button
-                type="submit"
-                disabled={!inputText.trim()}
-                className="p-2.5 rounded-xl bg-[var(--bg-primary)] hover:opacity-90 disabled:opacity-40 text-white transition shadow-xs cursor-pointer"
-                title="Send Message"
-              >
-                <Send className="w-3.5 h-3.5" />
-              </button>
-            </form>
+            <div className="shrink-0 border-t border-stone-200/70 bg-white p-3">
+              {uploadError && (
+                <p role="alert" className="mb-2 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-2 text-[10px] text-rose-800">
+                  {uploadError}
+                </p>
+              )}
+              <form onSubmit={handleSend} className="flex items-center space-x-2">
+                <input
+                  type="file"
+                  ref={fileInputRef}
+                  accept={CHAT_ATTACHMENT_ACCEPT}
+                  onChange={handleFileSelect}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={isUploadingFile}
+                  className="rounded-xl border border-stone-200 p-2 text-stone-600 transition hover:bg-stone-100 disabled:opacity-40"
+                  title={`Attach an image or document (maximum ${CHAT_ATTACHMENT_MAX_LABEL})`}
+                >
+                  <Paperclip className="h-4 w-4" />
+                </button>
+                <input
+                  type="text"
+                  value={inputText}
+                  onChange={(e) => setInputText(e.target.value)}
+                  placeholder={isUploadingFile ? 'Uploading...' : 'Type a message...'}
+                  disabled={isUploadingFile}
+                  className="min-w-0 flex-1 rounded-xl border border-stone-200 bg-[var(--bg-cream-soft)] px-3.5 py-2 text-xs text-stone-900 placeholder:text-stone-400 transition focus:border-[var(--bg-primary)] focus:bg-white focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={!inputText.trim() || isUploadingFile}
+                  className="rounded-xl bg-[var(--bg-primary)] p-2.5 text-white shadow-xs transition hover:opacity-90 disabled:opacity-40"
+                  title="Send Message"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                </button>
+              </form>
+            </div>
           )}
         </div>
       )}

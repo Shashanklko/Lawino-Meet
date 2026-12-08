@@ -57,6 +57,15 @@ export const AuthProvider = ({ children }) => {
         return;
       }
 
+      if (!storedToken) {
+        localStorage.removeItem('lawino_user');
+        localStorage.removeItem('lawino_session_started_at');
+        setToken(null);
+        setUser(null);
+        setLoading(false);
+        return;
+      }
+
       if (storedToken) {
         // Clear any old legacy mock tokens
         if (storedToken.startsWith('mock_demo_token_')) {
@@ -77,6 +86,13 @@ export const AuthProvider = ({ children }) => {
             if (!sessionStartedAt) {
               localStorage.setItem('lawino_session_started_at', Date.now().toString());
             }
+          } else {
+            localStorage.removeItem('lawino_token');
+            localStorage.removeItem('lawino_refresh_token');
+            localStorage.removeItem('lawino_user');
+            localStorage.removeItem('lawino_session_started_at');
+            setToken(null);
+            setUser(null);
           }
         } catch (err) {
           console.warn('Session verification failed, logging out:', err);
@@ -92,6 +108,19 @@ export const AuthProvider = ({ children }) => {
     };
 
     initializeAuth();
+  }, []);
+
+  useEffect(() => {
+    const handleStorageChange = (event) => {
+      if (event.key === 'lawino_token' && !event.newValue) {
+        setToken(null);
+        setUser(null);
+        setLoading(false);
+      }
+    };
+
+    window.addEventListener('storage', handleStorageChange);
+    return () => window.removeEventListener('storage', handleStorageChange);
   }, []);
 
   const login = async (credentials) => {
@@ -162,7 +191,7 @@ export const AuthProvider = ({ children }) => {
       value={{
         user,
         token,
-        isAuthenticated: !!token && !!user,
+        isAuthenticated: !loading && !!token && !!user,
         loading,
         login,
         register,

@@ -36,7 +36,7 @@ import { ThemeSelector } from './ThemeSelector';
 import { LanguageSelector } from './LanguageSelector';
 
 export const Sidebar = ({ mobileOpen = false, onCloseMobile = () => {} }) => {
-  const { user } = useAuth();
+  const { user, isAuthenticated } = useAuth();
   const { unreadTotal } = useChat();
   const { unreadCount } = useNotifications();
   const { t } = useLanguage();
@@ -197,7 +197,7 @@ export const Sidebar = ({ mobileOpen = false, onCloseMobile = () => {} }) => {
             isCollapsed ? 'flex justify-center' : ''
           }`}
         >
-          <NavLink
+          {isAuthenticated ? <NavLink
             to="/settings"
             className={`flex items-center rounded-xl hover:bg-[var(--bg-cream-card)] transition group ${
               isCollapsed ? 'p-2 justify-center' : 'space-x-3 p-2.5'
@@ -226,7 +226,21 @@ export const Sidebar = ({ mobileOpen = false, onCloseMobile = () => {} }) => {
                 <ChevronRight className="w-3.5 h-3.5 text-stone-400 group-hover:text-stone-700 transition shrink-0" />
               </>
             )}
-          </NavLink>
+          </NavLink> : (
+            <Link
+              to="/login"
+              className={`flex items-center rounded-xl bg-[var(--bg-cream-card)] text-[var(--bg-primary)] transition hover:bg-rose-50 ${
+                isCollapsed ? 'justify-center p-2' : 'space-x-3 p-2.5'
+              }`}
+              title="Sign In"
+            >
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-primary)] text-white shadow-xs">
+                <UserCheck className="h-4 w-4" />
+              </div>
+              {!isCollapsed && <span className="flex-1 text-xs font-semibold">Sign In</span>}
+              {!isCollapsed && <ChevronRight className="h-3.5 w-3.5 shrink-0" />}
+            </Link>
+          )}
         </div>
 
         {/* Navigation Links */}
@@ -378,7 +392,7 @@ export const Sidebar = ({ mobileOpen = false, onCloseMobile = () => {} }) => {
 
             {/* Profile Capsule */}
             <div className="p-3 border-b border-[var(--border-cream)] bg-white">
-              <NavLink
+              {isAuthenticated ? <NavLink
                 to="/settings"
                 onClick={onCloseMobile}
                 className="flex items-center space-x-3 p-2 rounded-xl bg-[var(--bg-cream-soft)]"
@@ -394,7 +408,19 @@ export const Sidebar = ({ mobileOpen = false, onCloseMobile = () => {} }) => {
                     {roleBadge}
                   </span>
                 </div>
-              </NavLink>
+              </NavLink> : (
+                <Link
+                  to="/login"
+                  onClick={onCloseMobile}
+                  className="flex items-center space-x-3 rounded-xl bg-[var(--bg-cream-soft)] p-2 text-[var(--bg-primary)]"
+                >
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-primary)] text-white">
+                    <UserCheck className="h-4 w-4" />
+                  </div>
+                  <span className="flex-1 text-xs font-semibold">Sign In</span>
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </Link>
+              )}
             </div>
 
             {/* Scrollable Mobile Nav Links */}
