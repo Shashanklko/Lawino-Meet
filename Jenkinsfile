@@ -37,24 +37,74 @@ pipeline {
                         'auth-service', 'user-service', 'appointment-service',
                         'meeting-service', 'notification-service', 'chat-service'
                     ]
+
                     def allComponents = backend + ['frontend', 'admin-frontend', 'gateway']
                     def selected = new LinkedHashSet()
                     def changedFiles = []
-                    def commit = sh(script: 'git rev-parse --short HEAD', returnStdout: true).trim()
-                    def base = env.GIT_PREVIOUS_SUCCESSFUL_COMMIT?.trim()
+
+                    def commit = sh(
+                        script: 'git rev-parse --short HEAD',
+                        returnStdout: true
+                    ).trim()
+
+                    def currentBranch = (env.BRANCH_NAME ?: env.GIT_BRANCH ?: '').trim()
+                    def previousSuccessfulBuild = currentBuild.previousSuccessfulBuild
+                    def previousBuildVariables = previousSuccessfulBuild?.getBuildVariables() ?: [:]
+                    def previousBranch = (
+                        previousBuildVariables.get('BRANCH_NAME') ?:
+                        previousBuildVariables.get('GIT_BRANCH') ?: ''
+                    ).trim()
+                    def previousSuccessfulBuildCommit = (previousBuildVariables.get('GIT_COMMIT') ?: '').trim()
+                    def normalizeBranch = { branch ->
+                        branch.replaceFirst('^refs/heads/', '')
+                            .replaceFirst('^refs/remotes/[^/]+/', '')
+                            .replaceFirst('^origin/', '')
+                    }
+
+                    // The Git plugin's previous-successful value is same-branch metadata.
+                    // If it is absent, use the last successful run's GIT_COMMIT only after
+                    // confirming that run was for this branch. Never use GIT_PREVIOUS_COMMIT:
+                    // that value may point to a failed build.
+                    def pluginBaseline = (env.GIT_PREVIOUS_SUCCESSFUL_COMMIT ?: '').trim()
+                    echo "Current commit: ${commit}"
+                    echo "Current branch: ${currentBranch ?: '(unavailable)'}"
+                    echo "Previous successful Jenkins build: ${previousSuccessfulBuild?.number ?: '(none)'}"
+                    echo "Previous successful build branch: ${previousBranch ?: '(unavailable)'}"
+                    echo "Git plugin previous-successful commit: ${pluginBaseline ?: '(empty)'}"
+
                     def fullStackDeployment = false
                     def fallbackReason = null
 
-                    // The Git plugin supplies this commit when it has a previous successful build.
-                    // Missing or non-ancestor history (first build, branch change, shallow checkout)
-                    // falls back to a complete build and stack deployment.
-                    if (!base || !(base ==~ /[0-9a-fA-F]{40}/)) {
-                        fallbackReason = 'No reliable previous successful commit is available'
-                    } else if (sh(script: "git cat-file -e ${base}^{commit}", returnStatus: true) != 0) {
-                        fallbackReason = 'Previous successful commit is not present in this checkout'
-                    } else if (sh(script: "git merge-base --is-ancestor ${base} HEAD", returnStatus: true) != 0) {
-                        fallbackReason = 'Previous successful commit is not an ancestor of this build'
+                    def base = ''
+                    if (!currentBranch) {
+                        fallbackReason = 'Current Git branch is unavailable, so branch continuity cannot be verified'
+                    } else if (previousBranch && normalizeBranch(previousBranch) != normalizeBranch(currentBranch)) {
+                        fallbackReason = "Previous successful build was for branch ${previousBranch}, not ${currentBranch}"
+                    } else if (pluginBaseline) {
+                        base = pluginBaseline
+                    } else if (previousSuccessfulBuild && previousBranch &&
+                        normalizeBranch(previousBranch) == normalizeBranch(currentBranch) &&
+                        previousSuccessfulBuildCommit) {
+
+                        base = previousSuccessfulBuildCommit
+                        echo 'Git plugin baseline is empty; using GIT_COMMIT from the last successful build on this branch.'
                     } else {
+                        fallbackReason = 'No reliable previous successful commit is available for this branch'
+                    }
+
+                    // Validate the full SHA, local object, and ancestry before diffing.
+                    // Missing history (including shallow clones), first builds, and force-pushes
+                    // take the safe full-build path.
+                    if (!fallbackReason && !(base ==~ /[0-9a-fA-F]{40}/)) {
+                        fallbackReason = 'Previous successful commit is not a full 40-character Git SHA'
+                    } else if (!fallbackReason &&
+                        sh(script: "git cat-file -e ${base}^{commit}", returnStatus: true) != 0) {
+                        fallbackReason = 'Previous successful commit is not present in this checkout'
+                    } else if (!fallbackReason &&
+                        sh(script: "git merge-base --is-ancestor ${base} HEAD", returnStatus: true) != 0) {
+                        fallbackReason = 'Previous successful commit is not an ancestor of this build'
+                    } else if (!fallbackReason) {
+                        echo "Verified change-detection baseline: ${base}"
                         changedFiles = sh(
                             script: "git diff --no-renames --name-only --diff-filter=ACDMRTUXB ${base} HEAD",
                             returnStdout: true
