@@ -120,7 +120,22 @@ const normalizeLawyer = (adv) => {
   const experienceYears = Number(adv.experienceYears || adv.yearsOfExperience) || 10;
   const bio = adv.biography || adv.bio || 'Advocate practicing before High Courts and tribunals.';
   const specialization = adv.specialization || (adv.specializations?.[0]?.code) || 'CIVIL_LITIGATION';
-  const barCouncilNumber = adv.barCouncilNumber || adv.qualification || 'Bar Council Enrolled';
+  const qualification = String(adv.qualification || adv.degree || adv.education || '').trim();
+  const rawBarCouncilNumber = String(adv.barCouncilNumber || '').trim();
+  const barCouncilNumber = rawBarCouncilNumber || qualification || 'Bar Council Enrolled';
+  const credentialText = [...new Set([qualification, rawBarCouncilNumber].filter(Boolean))].join(', ');
+  const barCouncilMatch = credentialText.match(/(?:[,;|]\s*)(Bar Council(?:\s+of\s+[^,;|]+)?)/i);
+  const degree = String(adv.degree || adv.education || qualification)
+    .replace(/[,;|]?\s*Bar Council(?:\s+of\s+[^,;|]+)?/i, '')
+    .trim();
+  const barCouncil = adv.barCouncil || adv.barCouncilName ||
+    (adv.stateBar
+      ? (/bar council/i.test(adv.stateBar) ? adv.stateBar : `Bar Council of ${adv.stateBar}`)
+      : barCouncilMatch?.[1] || '');
+  const barId = adv.barId || adv.barEnrollmentNumber || adv.enrollmentNumber || adv.barNumber ||
+    (rawBarCouncilNumber && rawBarCouncilNumber !== qualification && !/bar council|ll\.?b|ll\.?m/i.test(rawBarCouncilNumber)
+      ? rawBarCouncilNumber
+      : '');
   const publicId = adv.username || adv.slug || adv.userPublicId || adv.publicId;
 
   return {
@@ -130,6 +145,9 @@ const normalizeLawyer = (adv) => {
     userPublicId: adv.userPublicId || adv.publicId,
     fullName: adv.fullName || adv.username,
     barCouncilNumber,
+    barId,
+    degree,
+    barCouncil,
     specialization,
     hourlyRate,
     yearsOfExperience: experienceYears,
@@ -676,9 +694,21 @@ export const LawyerDiscoveryPage = () => {
                               </h3>
                               <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" title="State Bar Verified" />
                             </div>
-                            <span className="line-clamp-2 text-[11px] text-[#8C847E] font-mono block" title={`Bar ID: ${adv.barCouncilNumber}`}>
-                              Bar ID: <strong className="text-[#524B47] font-semibold">{adv.barCouncilNumber}</strong>
-                            </span>
+                            <div className="mt-0.5 flex max-h-8 min-w-0 flex-wrap items-center gap-x-3 overflow-hidden text-[10px] leading-4 text-[#8C847E]">
+                              <span className="whitespace-nowrap" title={`Bar ID: ${adv.barId || 'Not listed'}`}>
+                                Bar ID: <strong className="font-medium text-[#524B47]">{adv.barId || 'Not listed'}</strong>
+                              </span>
+                              {adv.degree && (
+                                <span className="min-w-0 truncate" title={`Degree: ${adv.degree}`}>
+                                  Degree: <strong className="font-medium text-[#524B47]">{adv.degree}</strong>
+                                </span>
+                              )}
+                              {adv.barCouncil && (
+                                <span className="min-w-0 truncate" title={adv.barCouncil}>
+                                  {adv.barCouncil}
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </div>
 
@@ -698,14 +728,14 @@ export const LawyerDiscoveryPage = () => {
 
                       {/* Metadata Pills: Category, City, Exp, Rating */}
                       <div className="flex max-h-12 flex-wrap items-center gap-1.5 overflow-hidden pt-1">
-                        <span className="max-w-[11rem] truncate px-2 py-0.5 rounded-md bg-[#831826]/10 text-[#831826] text-[10px] font-medium" title={(adv.specialization || 'GENERAL').replace(/_/g, ' ')}>
-                          {(adv.specialization || 'GENERAL').replace(/_/g, ' ')}
+                        <span className="max-w-[11rem] truncate px-2 py-0.5 rounded-md bg-[#831826]/10 text-[#831826] text-[10px] font-medium" title={`Practice: ${(adv.specialization || 'GENERAL').replace(/_/g, ' ')}`}>
+                          Practice: {(adv.specialization || 'GENERAL').replace(/_/g, ' ')}
                         </span>
                         <span className="px-2 py-0.5 rounded-md bg-[#FAF7F2] text-[#524B47] text-[10px] font-medium border border-[#E8E2D8]">
                           {adv.yearsOfExperience} Yrs Exp
                         </span>
                         {adv.city && (
-                          <span className="max-w-32 truncate px-2 py-0.5 rounded-md bg-[#FAF7F2] text-[#524B47] text-[10px] font-medium border border-[#E8E2D8] flex items-center space-x-1">
+                          <span className="max-w-32 truncate px-2 py-0.5 rounded-md bg-[#FAF7F2] text-[#524B47] text-[10px] font-medium border border-[#E8E2D8] flex items-center space-x-1" title={`Location: ${adv.city}`}>
                             <MapPin className="w-2.5 h-2.5 text-[#831826]" />
                             <span className="truncate">{adv.city}</span>
                           </span>
