@@ -398,7 +398,7 @@ CREATE TABLE IF NOT EXISTS `chat_messages` (
     `recipient_user_public_id` VARCHAR(36) NOT NULL,
     `recipient_username` VARCHAR(50),
     `content` TEXT NOT NULL,
-    `attachment_url` VARCHAR(500),
+    `attachment_url` TEXT,
     `attachment_name` VARCHAR(255),
     `is_read` BOOLEAN DEFAULT 0,
     `reply_to_message_public_id` VARCHAR(36) NULL,
