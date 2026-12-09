@@ -158,42 +158,52 @@ export const AdminAdvocatesPage = () => {
           <table className="w-full text-left text-xs border-collapse">
             <thead>
               <tr className="border-b border-stone-800 bg-stone-900/80 text-[10px] font-mono uppercase tracking-wider text-stone-400">
-                <th className="py-3 px-4">Counsel Details</th>
-                <th className="py-3 px-4">Bar Council Credentials</th>
-                <th className="py-3 px-4">Practice Affiliation</th>
-                <th className="py-3 px-4">Consultation Rate</th>
-                <th className="py-3 px-4">Verification Status</th>
-                <th className="py-3 px-4">Account</th>
-                <th className="py-3 px-4 text-right">Verification Audit</th>
+                <th className="py-2 px-3">Counsel Details</th>
+                <th className="py-2 px-3">Bar Council Credentials</th>
+                <th className="py-2 px-3">Practice Affiliation</th>
+                <th className="py-2 px-3">Consultation Rate</th>
+                <th className="py-2 px-3">Verification</th>
+                <th className="py-2 px-3">Account</th>
+                <th className="py-2 px-3 text-right">Audit</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-stone-800/80">
               {filteredAdvocates.map((adv) => {
-                const isUnderReview = adv.verificationStatus === 'UNDER_REVIEW';
+                const isUnderReview = adv.verificationStatus === 'UNDER_REVIEW' || adv.verificationStatus === 'PENDING';
                 const isInfoReq = adv.verificationStatus === 'ADDITIONAL_INFORMATION_REQUIRED';
                 const isVerified = adv.verificationStatus === 'VERIFIED';
-                const isRejected = adv.verificationStatus === 'REJECTED';
 
                 return (
-                  <tr key={adv.publicId} className="hover:bg-stone-800/40 transition">
-                    <td className="py-3 px-4">
-                      <div className="flex items-center space-x-3">
-                        <img
-                          src={adv.avatar}
-                          alt={adv.fullName}
-                          className="w-8 h-8 rounded-full object-cover ring-1 ring-stone-700 shrink-0"
-                        />
-                        <div>
-                          <p className="font-serif font-bold text-cream-100">{adv.fullName}</p>
-                          <p className="text-[10px] text-stone-400 font-sans">{adv.specialization}</p>
+                  <tr key={adv.publicId} className="hover:bg-stone-800/40 transition align-middle">
+                    <td className="py-2 px-3 max-w-[200px]">
+                      <div className="flex items-center space-x-2.5">
+                        <div className="w-7 h-7 rounded-full bg-stone-800 text-amber-300 flex items-center justify-center text-[11px] font-serif font-bold ring-1 ring-stone-700 shrink-0 overflow-hidden">
+                          {adv.avatar ? (
+                            <img
+                              src={adv.avatar}
+                              alt={adv.fullName}
+                              className="w-full h-full object-cover"
+                              onError={(e) => {
+                                e.currentTarget.style.display = 'none';
+                              }}
+                            />
+                          ) : (
+                            (adv.fullName || 'A')[0]?.toUpperCase()
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="font-serif font-bold text-cream-100 truncate">{adv.fullName}</p>
+                          <p className="text-[10px] text-stone-400 font-sans truncate" title={adv.specialization}>{adv.specialization}</p>
                         </div>
                       </div>
                     </td>
-                    <td className="py-3 px-4">
-                      <p className="font-mono font-semibold text-cream-100">{adv.barCouncilNumber}</p>
-                      <p className="text-[10px] text-stone-500">{adv.barCouncilState} ({adv.enrollmentYear})</p>
+                    <td className="py-2 px-3 max-w-[240px]">
+                      <p className="font-mono font-semibold text-cream-100 truncate" title={adv.barCouncilNumber}>{adv.barCouncilNumber}</p>
+                      <p className="text-[10px] text-stone-500 truncate">
+                        {[adv.barCouncilState, adv.enrollmentYear ? `(${adv.enrollmentYear})` : ''].filter(Boolean).join(' ') || '—'}
+                      </p>
                     </td>
-                    <td className="py-3 px-4">
+                    <td className="py-2 px-3 whitespace-nowrap">
                       {adv.firmAffiliation ? (
                         <div>
                           <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-blue-950 text-blue-300 border border-blue-800">
@@ -202,17 +212,17 @@ export const AdminAdvocatesPage = () => {
                           <p className="text-[9px] text-stone-500 mt-0.5">{adv.firmRole || 'Member'}</p>
                         </div>
                       ) : (
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-800">
+                        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-800 whitespace-nowrap">
                           Independent Practice
                         </span>
                       )}
                     </td>
-                    <td className="py-3 px-4 font-mono font-semibold text-amber-400">
+                    <td className="py-2 px-3 font-mono font-semibold text-amber-400 whitespace-nowrap">
                       ₹{(Number(adv.hourlyRate) || 1500).toLocaleString('en-IN')} / session
                     </td>
-                    <td className="py-3 px-4">
+                    <td className="py-2 px-3 whitespace-nowrap">
                       <span
-                        className={`text-[10px] font-mono px-2.5 py-0.5 rounded-full font-bold border ${
+                        className={`text-[10px] font-mono px-2 py-0.5 rounded-full font-bold border whitespace-nowrap ${
                           isVerified
                             ? 'bg-emerald-950/80 text-emerald-300 border-emerald-800'
                             : isUnderReview
@@ -225,10 +235,10 @@ export const AdminAdvocatesPage = () => {
                         {adv.verificationStatus.replace(/_/g, ' ')}
                       </span>
                     </td>
-                    <td className="py-3 px-4">
+                    <td className="py-2 px-3 whitespace-nowrap">
                       <span className="text-[10px] font-mono text-stone-400">{adv.accountStatus}</span>
                     </td>
-                    <td className="py-3 px-4 text-right space-x-1.5">
+                    <td className="py-2 px-3 text-right whitespace-nowrap space-x-1.5">
                       <button
                         type="button"
                         onClick={() => setSelectedAdvocate(adv)}

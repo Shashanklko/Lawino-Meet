@@ -157,7 +157,10 @@ export const adminApi = {
         city: a.city || '',
         experienceYears: a.experienceYears || 0,
         specialization: (a.specializations && a.specializations.length > 0)
-          ? a.specializations.map((s) => s.specializationName || s).join(', ')
+          ? a.specializations
+              .map((s) => (typeof s === 'string' ? s : s?.name || s?.specializationName || s?.title || s?.code || ''))
+              .filter(Boolean)
+              .join(', ')
           : (a.biography ? `${a.biography.slice(0, 45)}...` : 'General Practice'),
         practiceArrangement: a.associatedFirmName ? 'FIRM' : 'INDEPENDENT',
         firmAffiliation: a.associatedFirmName || null,
