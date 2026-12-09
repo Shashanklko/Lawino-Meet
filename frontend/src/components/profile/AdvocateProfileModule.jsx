@@ -1029,64 +1029,91 @@ export const AdvocateProfileModule = ({ user, onSaveToast }) => {
             <LevelBadge level={2} visibility="public" />
           </div>
 
-          <div className="p-4 rounded-xl border border-amber-200 bg-amber-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-center space-x-3.5">
-              <div className="w-12 h-12 rounded-xl bg-[var(--bg-primary)] text-white flex items-center justify-center font-serif font-bold text-lg shrink-0">
-                LV
-              </div>
-              <div>
-                <div className="flex items-center space-x-2">
-                  <h4 className="font-serif font-bold text-stone-900 text-sm">
-                    {associatedFirm.firmName}
-                  </h4>
-                  <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-emerald-100 text-emerald-800">
-                    {associatedFirm.membershipStatus}
-                  </span>
-                </div>
-                <p className="text-[11px] text-stone-600 mt-0.5 font-mono">
-                  Registration: {associatedFirm.registrationNumber} • Joined: {associatedFirm.joinedDate}
-                </p>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() =>
-                alert(
-                  'Change Request dispatched to Firm Managing Partner. Changes to practice arrangement require firm admin sign-off.'
-                )
-              }
-              className="px-3 py-2 rounded-xl border border-amber-300 bg-white hover:bg-amber-50 text-amber-900 font-semibold text-[11px] shadow-xs cursor-pointer"
-            >
-              Request Affiliation Amendment
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="p-3.5 rounded-xl border border-stone-200 bg-stone-50/50 space-y-1">
-              <span className="text-[10px] font-mono uppercase text-stone-500 font-semibold">
-                Firm Designation
-              </span>
-              <p className="font-semibold text-stone-900">{associatedFirm.designation}</p>
-              <p className="text-[10px] text-stone-500 font-mono">Department: Criminal Defense &amp; White Collar</p>
-            </div>
-
-            <div className="p-3.5 rounded-xl border border-stone-200 bg-stone-50/50 space-y-1">
-              <span className="text-[10px] font-mono uppercase text-stone-500 font-semibold">
-                Practice Permissions (Section 8.C)
-              </span>
+          {!associatedFirm.firmName ? (
+            <div className="p-5 rounded-xl border border-stone-200 bg-stone-50/70 space-y-2">
               <div className="flex items-center space-x-2">
-                <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-100 text-emerald-800">
-                  {associatedFirm.practicePermission === 'FIRM_AND_INDEPENDENT'
-                    ? 'Dual Practice (Firm + Independent)'
-                    : 'Firm Exclusive'}
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-stone-200 text-stone-800">
+                  INDEPENDENT PRACTICE
                 </span>
               </div>
-              <p className="text-[10px] text-stone-500">
-                Counsel can accept firm briefs AND receive direct client consultations on their shared calendar.
+              <h4 className="font-serif font-bold text-stone-900 text-sm">
+                No Institutional Law Firm Affiliation
+              </h4>
+              <p className="text-[11px] text-stone-600 leading-relaxed">
+                You are currently practicing as an independent advocate. When a registered law firm invites you and you accept the membership, your firm affiliation details will appear here.
               </p>
             </div>
-          </div>
+          ) : (
+            <>
+              <div className="p-4 rounded-xl border border-amber-200 bg-amber-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-center space-x-3.5">
+                  <div className="w-12 h-12 rounded-xl bg-[var(--bg-primary)] text-white flex items-center justify-center font-serif font-bold text-lg shrink-0">
+                    {associatedFirm.firmName
+                      .split(/\s+/)
+                      .slice(0, 2)
+                      .map((w) => w[0]?.toUpperCase() || '')
+                      .join('') || 'LF'}
+                  </div>
+                  <div>
+                    <div className="flex items-center space-x-2">
+                      <h4 className="font-serif font-bold text-stone-900 text-sm">
+                        {associatedFirm.firmName}
+                      </h4>
+                      {associatedFirm.membershipStatus && (
+                        <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-emerald-100 text-emerald-800">
+                          {associatedFirm.membershipStatus}
+                        </span>
+                      )}
+                    </div>
+                    {(associatedFirm.registrationNumber || associatedFirm.joinedDate) && (
+                      <p className="text-[11px] text-stone-600 mt-0.5 font-mono">
+                        {[
+                          associatedFirm.registrationNumber ? `Registration: ${associatedFirm.registrationNumber}` : '',
+                          associatedFirm.joinedDate ? `Joined: ${associatedFirm.joinedDate}` : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' • ')}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    alert(
+                      'Change Request dispatched to Firm Managing Partner. Changes to practice arrangement require firm admin sign-off.'
+                    )
+                  }
+                  className="px-3 py-2 rounded-xl border border-amber-300 bg-white hover:bg-amber-50 text-amber-900 font-semibold text-[11px] shadow-xs cursor-pointer"
+                >
+                  Request Affiliation Amendment
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="p-3.5 rounded-xl border border-stone-200 bg-stone-50/50 space-y-1">
+                  <span className="text-[10px] font-mono uppercase text-stone-500 font-semibold">
+                    Firm Designation
+                  </span>
+                  <p className="font-semibold text-stone-900">{associatedFirm.designation || 'Member Counsel'}</p>
+                </div>
+
+                <div className="p-3.5 rounded-xl border border-stone-200 bg-stone-50/50 space-y-1">
+                  <span className="text-[10px] font-mono uppercase text-stone-500 font-semibold">
+                    Practice Permissions
+                  </span>
+                  <div className="flex items-center space-x-2">
+                    <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-100 text-emerald-800">
+                      {associatedFirm.practicePermission === 'FIRM_AND_INDEPENDENT'
+                        ? 'Dual Practice (Firm + Independent)'
+                        : 'Firm Exclusive'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
         </div>
       )}
 
