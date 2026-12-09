@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useAdminAuth } from '../../context/AdminAuthContext';
 import { ThemeSelector } from './ThemeSelector';
+import { adminApi } from '../../api/adminApi';
 import { ADMIN_SUB_ROLES } from '../../utils/adminPermissions';
 import { DOMAIN_CONFIG } from '../../utils/domainConfig';
 
@@ -28,10 +29,26 @@ export const AdminHeader = ({ selectedDateFilter, onDateFilterChange }) => {
   const [roleMenuOpen, setRoleMenuOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [notificationOpen, setNotificationOpen] = useState(false);
+  const [notifications, setNotifications] = useState([]);
 
   const roleRef = useRef(null);
   const userRef = useRef(null);
   const notifRef = useRef(null);
+
+  const loadNotifications = async () => {
+    const res = await adminApi.getNotifications();
+    if (res.success) {
+      setNotifications(res.data);
+    }
+  };
+
+  useEffect(() => {
+    loadNotifications();
+    const timer = setInterval(loadNotifications, 30000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const unreadCount = notifications.filter((n) => !n.isRead && !n.read).length;
 
   useEffect(() => {
     const handleClickOutside = (e) => {
@@ -133,33 +150,71 @@ export const AdminHeader = ({ selectedDateFilter, onDateFilterChange }) => {
         <div className="relative" ref={notifRef}>
           <button
             type="button"
-            onClick={() => setNotificationOpen(!notificationOpen)}
+            onClick={() => {
+              const next = !notificationOpen;
+              setNotificationOpen(next);
+              if (next) loadNotifications();
+            }}
             className="p-1.5 rounded-lg border border-stone-800 bg-stone-900/80 hover:bg-stone-800 text-stone-300 relative transition cursor-pointer"
             title="Operational System Alerts"
           >
             <Bell className="w-4 h-4" />
-            <span className="absolute top-1 right-1 w-1.5 h-1.5 bg-rose-500 rounded-full" />
+            {unreadCount > 0 && (
+              <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 bg-rose-500 text-white text-[9px] font-bold rounded-full flex items-center justify-center">
+                {unreadCount > 9 ? '9+' : unreadCount}
+              </span>
+            )}
           </button>
 
           {notificationOpen && (
             <div className="absolute right-0 mt-2 w-80 rounded-2xl bg-[#1C1816] border border-stone-700 shadow-2xl z-50 p-3 space-y-2 text-xs">
               <div className="flex items-center justify-between border-b border-stone-800 pb-2">
-                <span className="font-serif font-bold text-xs text-stone-200">System Priority Feeds</span>
-                <span className="text-[10px] font-mono text-amber-400">Live Telemetry</span>
+                <span className="font-serif font-bold text-xs text-stone-200">Admin Notifications ({unreadCount} unread)</span>
+                {unreadCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await adminApi.markAllNotificationsRead();
+                      loadNotifications();
+                    }}
+                    className="text-[10px] font-mono text-amber-400 hover:underline cursor-pointer"
+                  >
+                    Mark all read
+                  </button>
+                )}
               </div>
-              <div className="space-y-2 max-h-60 overflow-y-auto">
-                <div className="p-2 rounded-lg bg-stone-900/80 border border-stone-800 space-y-0.5">
-                  <div className="text-[11px] font-semibold text-rose-300">Appointment Escalated #APPT-2026-981</div>
-                  <div className="text-[10px] text-stone-400">WebRTC connection dropped during Supreme Court hearing room.</div>
-                </div>
-                <div className="p-2 rounded-lg bg-stone-900/80 border border-stone-800 space-y-0.5">
-                  <div className="text-[11px] font-semibold text-amber-300">New Advocate Verification Submitted</div>
-                  <div className="text-[10px] text-stone-400">Adv. Ananya Roy submitted Delhi Bar Council enrollment credentials.</div>
-                </div>
-                <div className="p-2 rounded-lg bg-stone-900/80 border border-stone-800 space-y-0.5">
-                  <div className="text-[11px] font-semibold text-emerald-300">10% Platform Treasury Settlement</div>
-                  <div className="text-[10px] text-stone-400">₹14,500 credited to platform commission escrow.</div>
-                </div>
+              <div className="space-y-2 max-h-64 overflow-y-auto">
+                {notifications.length === 0 ? (
+                  <div className="p-3 text-center text-[11px] text-stone-500">No notifications yet.</div>
+                ) : (
+                  notifications.slice(0, 12).map((n) => {
+                    const isRead = Boolean(n.isRead || n.read);
+                    return (
+                      <div
+                        key={n.publicId}
+                        onClick={async () => {
+                          if (!isRead && n.publicId) {
+                            await adminApi.markNotificationRead(n.publicId);
+                            loadNotifications();
+                          }
+                        }}
+                        className={`p-2 rounded-lg border space-y-0.5 cursor-pointer transition ${
+                          isRead
+                            ? 'bg-stone-900/40 border-stone-800/60 opacity-75'
+                            : 'bg-stone-900/90 border-amber-700/50'
+                        }`}
+                      >
+                        <div className="text-[11px] font-semibold text-amber-300">{n.title}</div>
+                        <div className="text-[10px] text-stone-300">{n.message}</div>
+                        {n.createdAt && (
+                          <div className="text-[9px] font-mono text-stone-500">
+                            {new Date(n.createdAt).toLocaleString('en-IN')}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
               </div>
             </div>
           )}

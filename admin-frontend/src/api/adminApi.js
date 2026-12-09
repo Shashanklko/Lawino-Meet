@@ -613,6 +613,38 @@ export const adminApi = {
   },
 
   // ==========================================
+  // Notifications & Global Broadcasts
+  // ==========================================
+  getNotifications: async () => {
+    try {
+      const res = await apiClient.get('/api/notifications', { params: { page: 0, size: 30 } });
+      return { success: true, data: Array.isArray(res.data?.data) ? res.data.data : [] };
+    } catch {
+      return { success: false, data: [] };
+    }
+  },
+
+  markNotificationRead: async (notificationPublicId) => {
+    const res = await apiClient.patch(`/api/notifications/${encodeURIComponent(notificationPublicId)}/read`);
+    return res.data;
+  },
+
+  markAllNotificationsRead: async () => {
+    const res = await apiClient.patch('/api/notifications/mark-all-read');
+    return res.data;
+  },
+
+  broadcastNotification: async ({ title, message, targetAudience, targetUserPublicId = '' }) => {
+    const res = await apiClient.post('/api/admin/notifications/broadcast', {
+      title,
+      message,
+      targetAudience,
+      targetUserPublicId,
+    });
+    return res.data;
+  },
+
+  // ==========================================
   // Audit Logs
   // ==========================================
   getAuditLogs: async () => {

@@ -150,6 +150,14 @@ public class AdminManagementController {
                 profile.setPublicProfileStatus(ProfileStatus.PUBLISHED);
             }
             lawyerProfileRepository.save(profile);
+            lawyerService.dispatchNotification(
+                    publicId,
+                    "SYSTEM_ALERT",
+                    "Account Status Updated",
+                    "Your advocate account status was updated to " + statusStr.toUpperCase() + ". Reason: " + reason,
+                    "LAWYER_PROFILE",
+                    publicId
+            );
         }
 
         saveAuditRecord(admin, "ADVOCATE_ACCOUNT_STATUS_CHANGED", "LAWYER_PROFILE", publicId, previousValue, statusStr, reason);
@@ -268,6 +276,15 @@ public class AdminManagementController {
             clientProfileRepository.save(profile);
         }
 
+        lawyerService.dispatchNotification(
+                publicId,
+                "SYSTEM_ALERT",
+                "Account Status Updated",
+                "Your account status was updated to " + statusStr.toUpperCase() + ". Reason: " + reason,
+                "CLIENT_PROFILE",
+                publicId
+        );
+
         saveAuditRecord(admin, "CLIENT_STATUS_CHANGED", "CLIENT_PROFILE", publicId, "ACTIVE", statusStr, reason);
 
         Map<String, Object> response = new HashMap<>();
@@ -294,9 +311,22 @@ public class AdminManagementController {
             @PathVariable String publicId,
             @RequestBody WithdrawalDecisionRequest request) {
         AdminWithdrawalDto updated = walletService.processWithdrawalDecision(publicId, request);
+        boolean approved = updated.getStatus() == TransactionStatus.SUCCESS;
+        lawyerService.dispatchNotification(
+                updated.getUserPublicId(),
+                "WITHDRAWAL_PROCESSED",
+                approved ? "Withdrawal Approved & Paid" : "Withdrawal Request Rejected",
+                approved
+                        ? String.format("Your withdrawal %s for ₹%s has been approved and sent manually.", updated.getReferenceId(), updated.getAmount())
+                        : String.format("Your withdrawal %s for ₹%s was rejected and returned to your wallet. %s",
+                                updated.getReferenceId(), updated.getAmount(),
+                                request != null && request.getNotes() != null ? request.getNotes() : ""),
+                "WALLET_TRANSACTION",
+                publicId
+        );
         saveAuditRecord(
                 admin,
-                updated.getStatus() == TransactionStatus.SUCCESS ? "WITHDRAWAL_APPROVED" : "WITHDRAWAL_REJECTED",
+                approved ? "WITHDRAWAL_APPROVED" : "WITHDRAWAL_REJECTED",
                 "WALLET_TRANSACTION",
                 publicId,
                 "PENDING",
@@ -304,6 +334,56 @@ public class AdminManagementController {
                 request != null ? request.getNotes() : null
         );
         return ResponseEntity.ok(ApiResponse.ok("Withdrawal status updated", updated));
+    }
+
+    /**
+     * Global or Targeted Platform Broadcast Notifications
+     */
+    @PostMapping("/notifications/broadcast")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> broadcastNotification(
+            @AuthenticationPrincipal UserPrincipal admin,
+            @RequestBody Map<String, String> request) {
+        String title = request.getOrDefault("title", "").trim();
+        String message = request.getOrDefault("message", "").trim();
+        String audience = request.getOrDefault("targetAudience", "ALL_USERS").trim().toUpperCase();
+        String targetUserPublicId = request.getOrDefault("targetUserPublicId", "").trim();
+
+        if (title.isBlank() || message.isBlank()) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("Title and message are required.", "INVALID_BROADCAST"));
+        }
+
+        java.util.Set<String> recipients = new java.util.LinkedHashSet<>();
+        if ("SPECIFIC_USER".equals(audience) && !targetUserPublicId.isBlank()) {
+            recipients.add(targetUserPublicId);
+        } else {
+            if ("ALL_USERS".equals(audience) || "CLIENTS_ONLY".equals(audience)) {
+                clientProfileRepository.findAll().forEach(c -> {
+                    if (c.getUserPublicId() != null) recipients.add(c.getUserPublicId());
+                });
+            }
+            if ("ALL_USERS".equals(audience) || "ADVOCATES_ONLY".equals(audience)) {
+                lawyerProfileRepository.findAll().forEach(l -> {
+                    if (l.getUserPublicId() != null) recipients.add(l.getUserPublicId());
+                });
+            }
+            if ("ALL_USERS".equals(audience) || "FIRMS_ONLY".equals(audience)) {
+                lawFirmRepository.findAll().forEach(f -> {
+                    if (f.getAdminUserPublicId() != null) recipients.add(f.getAdminUserPublicId());
+                });
+            }
+        }
+
+        for (String recipientId : recipients) {
+            lawyerService.dispatchNotification(recipientId, "SYSTEM_ALERT", title, message, "ADMIN_BROADCAST", admin != null ? admin.getPublicId() : "admin");
+        }
+
+        saveAuditRecord(admin, "ADMIN_BROADCAST_SENT", "NOTIFICATION", audience, null,
+                "DELIVERED_TO_" + recipients.size(), title + ": " + message);
+
+        Map<String, Object> result = new HashMap<>();
+        result.put("deliveredCount", recipients.size());
+        result.put("targetAudience", audience);
+        return ResponseEntity.ok(ApiResponse.ok("Broadcast notification dispatched", result));
     }
 
     /**

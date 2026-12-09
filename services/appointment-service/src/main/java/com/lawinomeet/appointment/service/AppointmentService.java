@@ -657,6 +657,15 @@ public class AppointmentService {
 
         Appointment updated = appointmentRepository.save(appointment);
         log.info("User {} cancelled appointment {}", principal.getUsername(), appointmentPublicId);
+
+        if (isAdmin) {
+            String msg = "Consultation #" + appointmentPublicId.substring(0, Math.min(8, appointmentPublicId.length()))
+                    + " was cancelled by Platform Admin."
+                    + (updated.getRefundAmount() != null ? " Refund processed: ₹" + updated.getRefundAmount() + "." : "");
+            dispatchNotification(updated.getClientUserPublicId(), "APPOINTMENT_CANCELLED", "Appointment Cancelled by Admin", msg, appointmentPublicId);
+            dispatchNotification(updated.getLawyerUserPublicId(), "APPOINTMENT_CANCELLED", "Appointment Cancelled by Admin", msg, appointmentPublicId);
+        }
+
         return AppointmentResponse.fromEntity(updated);
     }
 

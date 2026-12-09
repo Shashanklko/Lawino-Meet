@@ -2,9 +2,11 @@ package com.lawinomeet.user.controller;
 
 import com.lawinomeet.user.dto.*;
 import com.lawinomeet.user.security.UserPrincipal;
+import com.lawinomeet.user.service.LawyerService;
 import com.lawinomeet.user.service.WalletService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -18,6 +20,10 @@ import java.util.List;
 public class WalletController {
 
     private final WalletService walletService;
+    private final LawyerService lawyerService;
+
+    @Value("${app.admin.user-public-id:55555555-5555-5555-5555-555555555555}")
+    private String platformAdminUserPublicId;
 
     @GetMapping("/me")
     public ResponseEntity<ApiResponse<WalletResponse>> getMyWallet(
@@ -46,6 +52,16 @@ public class WalletController {
             @AuthenticationPrincipal UserPrincipal principal,
             @Valid @RequestBody WithdrawFundsRequest request) {
         WalletResponse response = walletService.withdraw(principal, request);
+        lawyerService.dispatchNotification(
+                platformAdminUserPublicId,
+                "WITHDRAWAL_REQUESTED",
+                "New Withdrawal Request",
+                String.format("%s requested a withdrawal of ₹%s via %s.",
+                        principal.getUsername(), request.getAmount(),
+                        request.getPayoutMethod() != null ? request.getPayoutMethod() : "BANK"),
+                "WALLET_TRANSACTION",
+                principal.getPublicId()
+        );
         return ResponseEntity.ok(ApiResponse.ok("Withdrawal request processed successfully", response));
     }
 
