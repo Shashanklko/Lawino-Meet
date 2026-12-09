@@ -26,8 +26,96 @@ import { adminApi } from '../api/adminApi';
 
 const formatINR = (val) => (Number(val) || 0).toLocaleString('en-IN');
 
+const ThreeDBarChart = ({ bars }) => {
+  const maxVal = Math.max(1, ...bars.map((b) => Number(b.value) || 0));
+  const chartHeight = 190;
+  const baseY = 230;
+  const barWidth = 76;
+  const depthX = 24;
+  const depthY = 16;
+  const startX = 95;
+  const gap = 165;
+
+  return (
+    <div className="w-full overflow-x-auto">
+      <svg viewBox="0 0 640 285" className="w-full max-w-3xl mx-auto h-auto select-none">
+        {[0, 0.25, 0.5, 0.75, 1].map((ratio, idx) => {
+          const y = baseY - ratio * chartHeight;
+          const tickVal = Math.round(maxVal * ratio);
+          return (
+            <g key={idx}>
+              <line x1="60" y1={y} x2="590" y2={y} stroke="#2e2826" strokeDasharray="3 3" />
+              <text x="52" y={y + 4} textAnchor="end" fill="#78716c" fontSize="10" fontFamily="monospace">
+                ₹{tickVal.toLocaleString('en-IN')}
+              </text>
+            </g>
+          );
+        })}
+
+        {/* 3D Floor */}
+        <polygon
+          points={`60,${baseY} 590,${baseY} ${590 + depthX},${baseY - depthY} ${60 + depthX},${baseY - depthY}`}
+          fill="#181311"
+          stroke="#2e2826"
+        />
+
+        {bars.map((bar, i) => {
+          const val = Number(bar.value) || 0;
+          const h = Math.max(val > 0 ? 8 : 2, (val / maxVal) * chartHeight);
+          const x = startX + i * gap;
+          const topY = baseY - h;
+
+          const front = `${x},${topY} ${x + barWidth},${topY} ${x + barWidth},${baseY} ${x},${baseY}`;
+          const top = `${x},${topY} ${x + depthX},${topY - depthY} ${x + barWidth + depthX},${topY - depthY} ${x + barWidth},${topY}`;
+          const side = `${x + barWidth},${topY} ${x + barWidth + depthX},${topY - depthY} ${x + barWidth + depthX},${baseY - depthY} ${x + barWidth},${baseY}`;
+
+          return (
+            <g key={bar.label} className="transition-opacity hover:opacity-90">
+              <polygon points={side} fill={bar.sideColor} />
+              <polygon points={top} fill={bar.topColor} />
+              <polygon points={front} fill={bar.frontColor} />
+              <text
+                x={x + barWidth / 2 + depthX / 2}
+                y={topY - depthY - 8}
+                textAnchor="middle"
+                fill="#fef3c7"
+                fontSize="12"
+                fontWeight="bold"
+                fontFamily="monospace"
+              >
+                ₹{formatINR(val)}
+              </text>
+              <text
+                x={x + barWidth / 2}
+                y={baseY + 22}
+                textAnchor="middle"
+                fill="#e7e5e4"
+                fontSize="11"
+                fontWeight="bold"
+                fontFamily="sans-serif"
+              >
+                {bar.label}
+              </text>
+              <text
+                x={x + barWidth / 2}
+                y={baseY + 36}
+                textAnchor="middle"
+                fill="#78716c"
+                fontSize="9"
+                fontFamily="monospace"
+              >
+                {bar.sublabel}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+};
+
 export const AdminFinancePage = () => {
-  const [activeTab, setActiveTab] = useState('ESCROW'); // Default to Escrow Vault as requested
+  const [activeTab, setActiveTab] = useState('OVERVIEW');
   const [financeData, setFinanceData] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -148,17 +236,22 @@ export const AdminFinancePage = () => {
       }
     });
 
+    const grossLawyerRevenue = netLawyerEarn + inEscrowLawyer;
+
     return {
       totalCount: list.length,
       paidCount: paidList.length,
       netRevenue,
       netLawyerEarn,
+      grossLawyerRevenue,
       inEscrowLawyer,
       platformFeeTotal,
       platformGstTotal,
       platformTotal: platformFeeTotal + platformGstTotal,
     };
   };
+
+  const overallSummary = summarizeFinance(appointments);
 
   const firmAppts = appointments.filter((a) => selectedFirmId && a.firmPublicId === selectedFirmId);
   const firmSummary = summarizeFinance(firmAppts);
@@ -220,12 +313,13 @@ export const AdminFinancePage = () => {
       {/* Navigation Tabs */}
       <div className="flex items-center space-x-1 border-b border-stone-800 pb-2 text-xs overflow-x-auto">
         {[
-          { id: 'ESCROW', label: '1. Escrow Vault & Fund Flow' },
-          { id: 'REVENUE', label: '2. Platform Revenue' },
-          { id: 'FIRM', label: '3. Firm Finance' },
-          { id: 'ADVOCATE', label: '4. Advocate Finance' },
-          { id: 'TRANSACTIONS', label: '5. Transactions Ledger' },
-          { id: 'REFUNDS', label: '6. Refund Management' },
+          { id: 'OVERVIEW', label: '1. Overview (3D Chart)' },
+          { id: 'ESCROW', label: '2. Escrow Vault & Fund Flow' },
+          { id: 'REVENUE', label: '3. Platform Revenue' },
+          { id: 'FIRM', label: '4. Firm Finance' },
+          { id: 'ADVOCATE', label: '5. Advocate Finance' },
+          { id: 'TRANSACTIONS', label: '6. Transactions Ledger' },
+          { id: 'REFUNDS', label: '7. Refund Management' },
         ].map((tab) => (
           <button
             key={tab.id}
@@ -243,7 +337,89 @@ export const AdminFinancePage = () => {
       </div>
 
       {/* =====================================================================
-          TAB 1: ESCROW VAULT & FUND FLOW (PRIMARY ESCROW MANAGEMENT)
+          TAB 1: OVERVIEW (3D BAR CHART)
+          ====================================================================== */}
+      {activeTab === 'OVERVIEW' && (
+        <div className="space-y-5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+            <div className="p-4 rounded-xl bg-[#221C1A] border border-stone-800">
+              <span className="text-[10px] font-mono uppercase text-stone-400">Net Revenue</span>
+              <p className="text-2xl font-serif font-bold text-emerald-400 mt-1">
+                ₹{formatINR(overallSummary.netRevenue)}
+              </p>
+              <p className="text-[10px] text-stone-500 font-mono mt-1">
+                {overallSummary.paidCount} paid consultations (net of refunds)
+              </p>
+            </div>
+            <div className="p-4 rounded-xl bg-[#221C1A] border border-stone-800">
+              <span className="text-[10px] font-mono uppercase text-stone-400">Gross Revenue of Lawyer</span>
+              <p className="text-2xl font-serif font-bold text-amber-400 mt-1">
+                ₹{formatINR(overallSummary.grossLawyerRevenue)}
+              </p>
+              <p className="text-[10px] text-stone-500 font-mono mt-1">
+                Earned ₹{formatINR(overallSummary.netLawyerEarn)} + Escrow ₹{formatINR(overallSummary.inEscrowLawyer)}
+              </p>
+            </div>
+            <div className="p-4 rounded-xl bg-[#221C1A] border border-stone-800">
+              <span className="text-[10px] font-mono uppercase text-stone-400">Platform Revenue</span>
+              <p className="text-2xl font-serif font-bold text-rose-300 mt-1">
+                ₹{formatINR(overallSummary.platformTotal)}
+              </p>
+              <p className="text-[10px] text-stone-500 font-mono mt-1">
+                Fee ₹{formatINR(overallSummary.platformFeeTotal)} + GST ₹{formatINR(overallSummary.platformGstTotal)}
+              </p>
+            </div>
+          </div>
+
+          <div className="p-5 rounded-2xl bg-[#221C1A] border border-stone-800 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-stone-800">
+              <div>
+                <h3 className="font-serif font-bold text-sm text-cream-100">
+                  3D Revenue Distribution Overview
+                </h3>
+                <p className="text-[11px] text-stone-400">
+                  Live comparison of Net Revenue, Gross Lawyer Revenue, and Platform Revenue (Fee + GST).
+                </p>
+              </div>
+              <span className="text-[10px] font-mono text-stone-400">
+                {overallSummary.totalCount} total bookings
+              </span>
+            </div>
+
+            <ThreeDBarChart
+              bars={[
+                {
+                  label: 'Net Revenue',
+                  sublabel: 'Collected - Refunds',
+                  value: overallSummary.netRevenue,
+                  frontColor: '#10b981',
+                  topColor: '#34d399',
+                  sideColor: '#059669',
+                },
+                {
+                  label: 'Gross Lawyer Revenue',
+                  sublabel: 'Settled + Escrow',
+                  value: overallSummary.grossLawyerRevenue,
+                  frontColor: '#f59e0b',
+                  topColor: '#fbbf24',
+                  sideColor: '#d97706',
+                },
+                {
+                  label: 'Platform Revenue',
+                  sublabel: 'Platform Fee + GST',
+                  value: overallSummary.platformTotal,
+                  frontColor: '#941B2B',
+                  topColor: '#c83246',
+                  sideColor: '#69121e',
+                },
+              ]}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* =====================================================================
+          TAB 2: ESCROW VAULT & FUND FLOW (PRIMARY ESCROW MANAGEMENT)
           ====================================================================== */}
       {activeTab === 'ESCROW' && (
         <div className="space-y-6">
