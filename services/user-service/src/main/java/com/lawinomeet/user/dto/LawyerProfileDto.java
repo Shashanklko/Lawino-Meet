@@ -33,6 +33,12 @@ public class LawyerProfileDto {
     private String state;
     private String country;
     private String chamberAddress;
+    private String barCouncil;
+    private String enrollmentNumber;
+    private Integer enrollmentYear;
+    private String verificationDriveLink;
+    private String verificationNotes;
+    private java.time.Instant verificationRequestedAt;
     private boolean messagingEnabled;
     private VerificationStatus verificationStatus;
     private ProfileStatus publicProfileStatus;
@@ -66,6 +72,12 @@ public class LawyerProfileDto {
                 .state(entity.getState())
                 .country(entity.getCountry())
                 .chamberAddress(entity.getChamberAddress())
+                .barCouncil(entity.getBarCouncil())
+                .enrollmentNumber(entity.getEnrollmentNumber())
+                .enrollmentYear(entity.getEnrollmentYear())
+                .verificationDriveLink(entity.getVerificationDriveLink())
+                .verificationNotes(entity.getVerificationNotes())
+                .verificationRequestedAt(entity.getVerificationRequestedAt())
                 .messagingEnabled(entity.isMessagingEnabled())
                 .verificationStatus(entity.getVerificationStatus())
                 .publicProfileStatus(entity.getPublicProfileStatus())

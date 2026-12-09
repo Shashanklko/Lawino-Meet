@@ -63,6 +63,10 @@ export const userApi = {
     const res = await apiClient.post('/api/lawyers/services', data);
     return res.data;
   },
+  submitVerificationRequest: async (data) => {
+    const res = await apiClient.post('/api/lawyers/verification-request', data);
+    return res.data;
+  },
 
   // Law Firms
   getFirms: async (params = {}) => {

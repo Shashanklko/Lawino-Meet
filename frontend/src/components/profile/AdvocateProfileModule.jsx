@@ -159,7 +159,9 @@ export const AdvocateProfileModule = ({ user, onSaveToast }) => {
       setState(data.state || '');
       setOfficialEmail(data.emailPublic || user?.email || '');
       setContactPhone(data.phone || '');
-      setBarCouncil('');
+      setBarCouncil(data.barCouncil || '');
+      setEnrollmentNumber(data.enrollmentNumber || '');
+      setEnrollmentYear(data.enrollmentYear ?? null);
       setEducation(data.qualification || '');
       setSpecializations((data.specializations || []).map((item) => item.name).filter(Boolean).join(', '));
       const services = data.services || [];
@@ -174,7 +176,12 @@ export const AdvocateProfileModule = ({ user, onSaveToast }) => {
       setWorkingDays(data.workingDays || '');
       setWorkingHours([data.workingHoursStart, data.workingHoursEnd].filter(Boolean).join(' - '));
       setMessagingEnabled(Boolean(data.messagingEnabled));
-      setDriveLinks((current) => ({ ...current, status: data.verificationStatus || 'NOT_SUBMITTED' }));
+      setDriveLinks((current) => ({
+        ...current,
+        enrollmentLink: data.verificationDriveLink || '',
+        status: data.verificationStatus || 'NOT_SUBMITTED',
+        adminRemarks: data.verificationNotes || '',
+      }));
       setAssociatedFirm((current) => ({ ...current, firmName: data.associatedFirmName || '' }));
     }).catch((error) => {
       console.warn('Could not load lawyer profile:', error);
@@ -283,30 +290,53 @@ export const AdvocateProfileModule = ({ user, onSaveToast }) => {
   };
 
   // Handle Unified Single Bar Credentials Amendment
-  const handleBarCredentialsSubmit = (e) => {
+  const handleBarCredentialsSubmit = async (e) => {
     e.preventDefault();
-    const newEntry = {
-      id: `ch-${Date.now()}`,
-      date: new Date().toLocaleString('en-IN', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      }),
-      field: 'Bar Council Statutory Credentials',
-      oldValue: `${barCouncil} • ${enrollmentNumber} (${enrollmentYear})`,
-      newValue: `${newBarCouncil} • ${newEnrollmentNumber} (${newEnrollmentYear})`,
-      status: 'UNDER_REVIEW',
-      level: 'Level 2 Admin Verified',
-      reviewer: 'Bar Council Compliance Queue',
-      remarks: `Reason: ${barChangeReason || 'Bar Council credential update'}. Proof: ${barDriveLink}. Existing verified records remain active publicly until approved.`,
-    };
-    setChangeHistory([newEntry, ...changeHistory]);
-    setIsBarCredentialsModalOpen(false);
-    onSaveToast(
-      `Submitted 1 unified verification request for Bar Council credentials (${newEnrollmentNumber}).`
-    );
+    try {
+      const res = await userApi.submitVerificationRequest({
+        barCouncil: newBarCouncil.trim(),
+        enrollmentNumber: newEnrollmentNumber.trim(),
+        enrollmentYear: newEnrollmentYear ? Number(newEnrollmentYear) : undefined,
+        driveLink: barDriveLink.trim(),
+        reason: barChangeReason.trim(),
+      });
+      const updated = res?.data;
+      if (updated) {
+        setProfile(updated);
+        setBarCouncil(updated.barCouncil || newBarCouncil);
+        setEnrollmentNumber(updated.enrollmentNumber || newEnrollmentNumber);
+        setEnrollmentYear(updated.enrollmentYear ?? (newEnrollmentYear ? Number(newEnrollmentYear) : null));
+        setDriveLinks((current) => ({
+          ...current,
+          enrollmentLink: updated.verificationDriveLink || barDriveLink,
+          status: updated.verificationStatus || 'PENDING',
+        }));
+      }
+      const newEntry = {
+        id: `ch-${Date.now()}`,
+        date: new Date().toLocaleString('en-IN', {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+        field: 'Bar Council Statutory Credentials',
+        oldValue: `${barCouncil || 'Not set'} • ${enrollmentNumber || 'Not set'}`,
+        newValue: `${newBarCouncil} • ${newEnrollmentNumber} (${newEnrollmentYear || 'N/A'})`,
+        status: 'UNDER_REVIEW',
+        level: 'Level 2 Admin Verified',
+        reviewer: 'Platform Admin Verification Queue',
+        remarks: `Reason: ${barChangeReason || 'Bar Council credential update'}. Proof: ${barDriveLink || 'N/A'}.`,
+      };
+      setChangeHistory([newEntry, ...changeHistory]);
+      setIsBarCredentialsModalOpen(false);
+      onSaveToast(
+        `Submitted verification request for (${newEnrollmentNumber}). Platform Admin has been notified.`
+      );
+    } catch (err) {
+      onSaveToast(err?.response?.data?.message || err?.message || 'Could not submit verification request.');
+    }
   };
 
   const tabs = [
@@ -616,8 +646,20 @@ export const AdvocateProfileModule = ({ user, onSaveToast }) => {
                   Statutory enrollment records and practice jurisdictions.
                 </p>
               </div>
-              <span className="text-[10px] font-mono text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 font-semibold">
-                BAR VERIFIED
+              <span
+                className={`text-[10px] font-mono px-2 py-0.5 rounded border font-semibold ${
+                  profile?.verificationStatus === 'VERIFIED'
+                    ? 'text-emerald-800 bg-emerald-50 border-emerald-200'
+                    : profile?.verificationStatus === 'REJECTED'
+                    ? 'text-rose-800 bg-rose-50 border-rose-200'
+                    : 'text-amber-800 bg-amber-50 border-amber-200'
+                }`}
+              >
+                {profile?.verificationStatus === 'VERIFIED'
+                  ? 'BAR VERIFIED'
+                  : profile?.verificationStatus === 'PENDING'
+                  ? 'PENDING ADMIN VERIFICATION'
+                  : profile?.verificationStatus || 'PENDING'}
               </span>
             </div>
 
@@ -685,11 +727,11 @@ export const AdvocateProfileModule = ({ user, onSaveToast }) => {
               </div>
             </div>
 
-            {/* Professional Headline */}
+            {/* Professional Headline & Qualifications (Editable) */}
             <div>
               <div className="flex items-center justify-between mb-1">
                 <label className="text-[11px] font-semibold text-stone-700">
-                  Professional Headline
+                  Professional Headline &amp; Qualifications
                 </label>
                 <LevelBadge level={1} visibility="public" />
               </div>
@@ -697,6 +739,7 @@ export const AdvocateProfileModule = ({ user, onSaveToast }) => {
                 type="text"
                 value={headline}
                 onChange={(e) => setHeadline(e.target.value)}
+                placeholder="e.g. B.A. LL.B (Hons), Senior High Court Counsel"
                 className="w-full p-2.5 rounded-xl border border-stone-300 text-xs text-stone-900 focus:outline-none focus:border-[var(--bg-primary)]"
               />
             </div>
@@ -715,31 +758,6 @@ export const AdvocateProfileModule = ({ user, onSaveToast }) => {
                 onChange={(e) => setBio(e.target.value)}
                 className="w-full p-3 rounded-xl border border-stone-300 text-xs text-stone-900 leading-relaxed focus:outline-none focus:border-[var(--bg-primary)]"
               />
-            </div>
-
-            {/* Education & Qualifications */}
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="text-[11px] font-semibold text-stone-700">
-                  Education &amp; Law Degrees
-                </label>
-                <LevelBadge level={2} visibility="public" />
-              </div>
-              <div className="flex items-center space-x-2">
-                <input
-                  type="text"
-                  disabled
-                  value={education}
-                  className="w-full p-2.5 rounded-xl border border-stone-200 bg-stone-100/80 text-stone-800 text-xs font-semibold cursor-not-allowed"
-                />
-                <button
-                  type="button"
-                  onClick={() => requestL2Change('Law Education & Degrees', education)}
-                  className="px-3 py-2.5 rounded-xl border border-stone-300 hover:bg-stone-50 text-stone-700 font-semibold text-[11px] whitespace-nowrap cursor-pointer"
-                >
-                  Add Degree
-                </button>
-              </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

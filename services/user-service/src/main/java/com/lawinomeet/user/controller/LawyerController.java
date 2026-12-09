@@ -108,4 +108,13 @@ public class LawyerController {
         LegalServiceDto service = lawyerService.addLegalService(principal.getPublicId(), request);
         return ResponseEntity.ok(ApiResponse.ok("Legal consultation service added", service));
     }
+
+    @PostMapping("/verification-request")
+    @PreAuthorize("hasRole('LAWYER')")
+    public ResponseEntity<ApiResponse<LawyerProfileDto>> submitVerificationRequest(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestBody VerificationRequestDto request) {
+        LawyerProfileDto updated = lawyerService.submitVerificationRequest(principal.getPublicId(), request);
+        return ResponseEntity.ok(ApiResponse.ok("Verification request submitted for Platform Admin review", updated));
+    }
 }

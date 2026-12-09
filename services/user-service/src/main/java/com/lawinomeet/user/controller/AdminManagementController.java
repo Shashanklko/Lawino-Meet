@@ -71,7 +71,7 @@ public class AdminManagementController {
     @GetMapping("/advocates")
     public ResponseEntity<ApiResponse<Page<LawyerProfileDto>>> getAdvocatesRoster(
             @PageableDefault(size = 50) Pageable pageable) {
-        Page<LawyerProfileDto> advocates = lawyerService.getPublicLawyers(pageable);
+        Page<LawyerProfileDto> advocates = lawyerProfileRepository.findAll(pageable).map(LawyerProfileDto::fromEntity);
         return ResponseEntity.ok(ApiResponse.ok(advocates));
     }
 
@@ -96,7 +96,20 @@ public class AdminManagementController {
             try {
                 VerificationStatus vStatus = VerificationStatus.valueOf(statusStr.toUpperCase());
                 profile.setVerificationStatus(vStatus);
+                if (vStatus == VerificationStatus.VERIFIED && profile.getEnrollmentYear() != null) {
+                    profile.setExperienceYears(Math.max(0, java.time.Year.now().getValue() - profile.getEnrollmentYear()));
+                }
                 lawyerProfileRepository.save(profile);
+                lawyerService.dispatchNotification(
+                        profile.getUserPublicId(),
+                        "SYSTEM_ALERT",
+                        vStatus == VerificationStatus.VERIFIED ? "Bar Credentials Verified" : "Verification Status Updated",
+                        vStatus == VerificationStatus.VERIFIED
+                                ? "Your Bar Council credentials have been verified by Platform Admin."
+                                : "Your Bar Council verification status was updated to " + vStatus.name() + ". Note: " + reason,
+                        "LAWYER_PROFILE",
+                        profile.getUserPublicId()
+                );
             } catch (Exception e) {
                 log.warn("Invalid verification status enum: {}", statusStr);
             }

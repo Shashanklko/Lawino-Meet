@@ -27,6 +27,7 @@ import { FundsBillingPage } from './pages/FundsBillingPage';
 import { HelpSupportPage } from './pages/HelpSupportPage';
 import { PlatformAdminAppointmentsPage } from './pages/PlatformAdminAppointmentsPage';
 import { PlatformAdminWithdrawalsPage } from './pages/PlatformAdminWithdrawalsPage';
+import { PlatformAdminVerificationsPage } from './pages/PlatformAdminVerificationsPage';
 import { LanguageProvider } from './context/LanguageContext';
 
 function App() {
@@ -116,6 +117,7 @@ function App() {
                     <Route path="/admin" element={<Navigate to="/admin/appointments" replace />} />
                     <Route path="/admin/appointments" element={<PlatformAdminAppointmentsPage />} />
                     <Route path="/admin/withdrawals" element={<PlatformAdminWithdrawalsPage />} />
+                    <Route path="/admin/verifications" element={<PlatformAdminVerificationsPage />} />
                   </Route>
 
                   {/* Full-screen 1:1 Consultation Meeting Route */}

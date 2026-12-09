@@ -78,6 +78,24 @@ public class LawyerProfile {
     @Column(name = "chamber_address", length = 500)
     private String chamberAddress;
 
+    @Column(name = "bar_council", length = 150)
+    private String barCouncil;
+
+    @Column(name = "enrollment_number", length = 100)
+    private String enrollmentNumber;
+
+    @Column(name = "enrollment_year")
+    private Integer enrollmentYear;
+
+    @Column(name = "verification_drive_link", length = 500)
+    private String verificationDriveLink;
+
+    @Column(name = "verification_notes", length = 500)
+    private String verificationNotes;
+
+    @Column(name = "verification_requested_at")
+    private Instant verificationRequestedAt;
+
     @Column(name = "messaging_enabled", nullable = false)
     @Builder.Default
     private boolean messagingEnabled = true;

@@ -95,6 +95,7 @@ export const Sidebar = ({ mobileOpen = false, onCloseMobile = () => {} }) => {
       return [
         { name: t('nav.appointments', 'Appointments'), path: '/admin/appointments', icon: Calendar },
         { name: t('nav.withdrawals', 'Withdrawals'), path: '/admin/withdrawals', icon: DollarSign },
+        { name: t('nav.verifications', 'Verifications'), path: '/admin/verifications', icon: ShieldCheck },
         { name: t('nav.messages', 'Messages & Briefs'), path: '/messages', icon: MessageSquare, badge: unreadTotal },
         { name: t('nav.notifications', 'Notifications'), path: '/notifications', icon: Bell, badge: unreadCount },
         { name: t('nav.settings', 'Platform Settings'), path: '/settings', icon: Settings },

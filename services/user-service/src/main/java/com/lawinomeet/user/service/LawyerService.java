@@ -9,14 +9,23 @@ import com.lawinomeet.user.repository.LegalServiceRepository;
 import com.lawinomeet.user.repository.LegalSpecializationRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.RestTemplate;
 
+import java.time.Instant;
+import java.time.Year;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -30,6 +39,12 @@ public class LawyerService {
     private final LegalSpecializationRepository specializationRepository;
     private final LegalServiceRepository legalServiceRepository;
     private final FirmMemberRepository firmMemberRepository;
+
+    @Value("${app.services.notification-service-url:http://localhost:8085}")
+    private String notificationServiceUrl;
+
+    @Value("${app.admin.user-public-id:55555555-5555-5555-5555-555555555555}")
+    private String platformAdminUserPublicId;
 
     @Transactional
     public LawyerProfileDto getOrCreateMyProfile(String userPublicId, String username) {
@@ -179,6 +194,70 @@ public class LawyerService {
                 .stream()
                 .map(LegalServiceDto::fromEntity)
                 .toList();
+    }
+
+    @Transactional
+    public LawyerProfileDto submitVerificationRequest(String userPublicId, VerificationRequestDto request) {
+        LawyerProfile profile = lawyerProfileRepository.findByUserPublicId(userPublicId)
+                .orElseThrow(() -> new ApiException("Lawyer profile not found", HttpStatus.NOT_FOUND, "LAWYER_NOT_FOUND"));
+
+        if (request.getBarCouncil() != null && !request.getBarCouncil().isBlank()) {
+            profile.setBarCouncil(request.getBarCouncil().trim());
+        }
+        if (request.getEnrollmentNumber() != null && !request.getEnrollmentNumber().isBlank()) {
+            profile.setEnrollmentNumber(request.getEnrollmentNumber().trim());
+        }
+        if (request.getEnrollmentYear() != null) {
+            profile.setEnrollmentYear(request.getEnrollmentYear());
+            int derived = Math.max(0, Year.now().getValue() - request.getEnrollmentYear());
+            profile.setExperienceYears(derived);
+        }
+        if (request.getDriveLink() != null) {
+            profile.setVerificationDriveLink(request.getDriveLink().trim());
+        }
+        if (request.getReason() != null) {
+            profile.setVerificationNotes(request.getReason().trim());
+        }
+        profile.setVerificationStatus(VerificationStatus.PENDING);
+        profile.setVerificationRequestedAt(Instant.now());
+
+        LawyerProfile saved = lawyerProfileRepository.save(profile);
+
+        dispatchNotification(
+                platformAdminUserPublicId,
+                "SYSTEM_ALERT",
+                "Advocate Verification Requested",
+                String.format("Advocate %s (@%s) requested Bar Council verification (%s / %s).",
+                        saved.getFullName() != null ? saved.getFullName() : saved.getUsername(),
+                        saved.getUsername(),
+                        saved.getBarCouncil() != null ? saved.getBarCouncil() : "Bar Council",
+                        saved.getEnrollmentNumber() != null ? saved.getEnrollmentNumber() : "Roll ID"),
+                "LAWYER_PROFILE",
+                saved.getUserPublicId()
+        );
+
+        return enrichWithFirmInfo(saved);
+    }
+
+    public void dispatchNotification(String recipientUserPublicId, String type, String title,
+                                     String message, String referenceType, String referenceId) {
+        if (recipientUserPublicId == null || recipientUserPublicId.isBlank()) return;
+        try {
+            Map<String, Object> req = new HashMap<>();
+            req.put("recipientUserPublicId", recipientUserPublicId);
+            req.put("type", type);
+            req.put("title", title);
+            req.put("message", message);
+            req.put("relatedEntityType", referenceType);
+            req.put("relatedEntityPublicId", referenceId);
+
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_JSON);
+            HttpEntity<Map<String, Object>> entity = new HttpEntity<>(req, headers);
+            new RestTemplate().postForEntity(notificationServiceUrl + "/api/notifications/events", entity, String.class);
+        } catch (Exception e) {
+            log.warn("Notification dispatch skipped or unreachable ({}): {}", notificationServiceUrl, e.getMessage());
+        }
     }
 
     @Transactional(readOnly = true)
