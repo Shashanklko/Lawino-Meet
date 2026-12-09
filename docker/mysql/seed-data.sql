@@ -243,6 +243,30 @@ VALUES
 (3, 'wlt-law-002', '22222222-2222-2222-2222-222222222222', 'adv_meera', 'LAWYER', 0.00, 0.00, NOW(), NOW())
 ON DUPLICATE KEY UPDATE `username` = VALUES(`username`), `created_at` = NOW(), `updated_at` = NOW();
 
+-- Global Platform Settings (singleton row id = 1)
+CREATE TABLE IF NOT EXISTS `platform_settings` (
+    `id` BIGINT PRIMARY KEY,
+    `platform_commission_percent` DECIMAL(5, 2) NOT NULL DEFAULT 10.00,
+    `platform_gst_percent` DECIMAL(5, 2) NOT NULL DEFAULT 18.00,
+    `appointment_response_expiry_hours` INT NOT NULL DEFAULT 48,
+    `client_completion_confirm_hours` INT NOT NULL DEFAULT 24,
+    `cancellation_free_window_hours` INT NOT NULL DEFAULT 2,
+    `free_cancellations_per_month` INT NOT NULL DEFAULT 1,
+    `standard_cancel_refund_percent` DECIMAL(5, 2) NOT NULL DEFAULT 90.00,
+    `late_cancel_refund_percent` DECIMAL(5, 2) NOT NULL DEFAULT 80.00,
+    `minimum_withdrawal_amount` DECIMAL(12, 2) NOT NULL DEFAULT 1000.00,
+    `maintenance_mode` BOOLEAN NOT NULL DEFAULT 0,
+    `maintenance_message` VARCHAR(500),
+    `last_updated_by` VARCHAR(120),
+    `last_audit_reason` VARCHAR(500),
+    `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO `platform_settings` (`id`, `platform_commission_percent`, `platform_gst_percent`, `appointment_response_expiry_hours`, `client_completion_confirm_hours`, `cancellation_free_window_hours`, `free_cancellations_per_month`, `standard_cancel_refund_percent`, `late_cancel_refund_percent`, `minimum_withdrawal_amount`, `maintenance_mode`, `maintenance_message`, `last_updated_by`, `last_audit_reason`, `updated_at`)
+VALUES
+(1, 10.00, 18.00, 48, 24, 2, 1, 90.00, 80.00, 1000.00, 0, 'Platform is currently under maintenance. New appointment bookings and checkouts are temporarily paused while ongoing hearings continue safely.', 'System Default', 'Initial platform defaults', NOW())
+ON DUPLICATE KEY UPDATE `updated_at` = NOW();
+
 -- Wallet Transactions Table (Zero dummy transactions seeded)
 CREATE TABLE IF NOT EXISTS `wallet_transactions` (
     `id` BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -293,6 +317,16 @@ CREATE TABLE IF NOT EXISTS `appointments` (
     `firm_public_id` VARCHAR(36),
     `service_id` BIGINT,
     `fee` DECIMAL(10, 2) NOT NULL DEFAULT 1500.00,
+    `platform_fee` DECIMAL(10, 2) DEFAULT 0.00,
+    `platform_gst` DECIMAL(10, 2) DEFAULT 0.00,
+    `total_charge` DECIMAL(10, 2) DEFAULT 0.00,
+    `refund_amount` DECIMAL(10, 2) NULL,
+    `refund_policy_code` VARCHAR(80) NULL,
+    `refund_processed_at` TIMESTAMP NULL,
+    `refund_concern_status` VARCHAR(40) NULL,
+    `refund_concern_reason` VARCHAR(100) NULL,
+    `refund_concern_notes` VARCHAR(1000) NULL,
+    `refund_concern_raised_at` TIMESTAMP NULL,
     `slot_id` BIGINT NULL,
     `start_time` TIMESTAMP NULL,
     `end_time` TIMESTAMP NULL,
