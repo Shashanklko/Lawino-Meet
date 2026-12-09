@@ -115,15 +115,56 @@ export const AdminFinancePage = () => {
 
   const { platformRevenue, transactions = [], refunds = [], escrows = [], appointments = [] } = financeData;
 
+  const summarizeFinance = (list) => {
+    const paidList = list.filter((a) => a.paymentStatus && a.paymentStatus !== 'UNPAID');
+    let netRevenue = 0;
+    let netLawyerEarn = 0;
+    let inEscrowLawyer = 0;
+    let platformFeeTotal = 0;
+    let platformGstTotal = 0;
+
+    paidList.forEach((a) => {
+      const fee = Number(a.fee) || 0;
+      const pFee = Number(a.platformFee) || 0;
+      const pGst = Number(a.platformGst) || 0;
+      const charged = Number(a.totalCharge ?? (fee + pFee + pGst)) || 0;
+      const refunded = Number(a.refundAmount) || 0;
+
+      netRevenue += Math.max(0, charged - refunded);
+
+      if (a.paymentStatus === 'REFUNDED') {
+        return;
+      }
+
+      platformFeeTotal += pFee;
+      platformGstTotal += pGst;
+
+      if (a.status === 'COMPLETED') {
+        netLawyerEarn += fee;
+      } else if (a.status === 'CANCELLED') {
+        netLawyerEarn += Math.max(0, fee - refunded);
+      } else {
+        inEscrowLawyer += fee;
+      }
+    });
+
+    return {
+      totalCount: list.length,
+      paidCount: paidList.length,
+      netRevenue,
+      netLawyerEarn,
+      inEscrowLawyer,
+      platformFeeTotal,
+      platformGstTotal,
+      platformTotal: platformFeeTotal + platformGstTotal,
+    };
+  };
+
   const firmAppts = appointments.filter((a) => selectedFirmId && a.firmPublicId === selectedFirmId);
-  const firmGross = firmAppts.reduce((s, a) => s + (Number(a.totalCharge ?? a.fee) || 0), 0);
-  const firmNet = firmAppts.reduce((s, a) => s + (Number(a.fee) || 0), 0);
-  const firmPlatformCut = firmAppts.reduce((s, a) => s + (Number(a.platformFee) || Math.round((Number(a.fee) || 0) * 0.1)), 0);
+  const firmSummary = summarizeFinance(firmAppts);
 
   const advAppts = appointments.filter((a) => selectedAdvocateId && a.lawyerUserPublicId === selectedAdvocateId);
-  const advGross = advAppts.reduce((s, a) => s + (Number(a.totalCharge ?? a.fee) || 0), 0);
-  const advNet = advAppts.reduce((s, a) => s + (Number(a.fee) || 0), 0);
-  const advPlatformCut = advAppts.reduce((s, a) => s + (Number(a.platformFee) || Math.round((Number(a.fee) || 0) * 0.1)), 0);
+  const advSummary = summarizeFinance(advAppts);
 
   const filteredTransactions = transactions.filter((tx) =>
     (tx.client || '').toLowerCase().includes(searchTxn.toLowerCase()) ||
@@ -491,19 +532,25 @@ export const AdminFinancePage = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
             <div className="p-4 rounded-xl bg-[#221C1A] border border-stone-800">
-              <span className="text-[10px] font-mono uppercase text-stone-400">Total Billed Volume</span>
-              <p className="text-2xl font-serif font-bold text-cream-50 mt-1">₹{formatINR(firmGross)}</p>
-              <p className="text-[10px] text-stone-500 font-mono mt-1">{firmAppts.length} consultations recorded</p>
+              <span className="text-[10px] font-mono uppercase text-stone-400">Net Revenue</span>
+              <p className="text-2xl font-serif font-bold text-cream-50 mt-1">₹{formatINR(firmSummary.netRevenue)}</p>
+              <p className="text-[10px] text-stone-500 font-mono mt-1">
+                {firmSummary.paidCount} paid · {firmSummary.totalCount} total consultations
+              </p>
             </div>
             <div className="p-4 rounded-xl bg-[#221C1A] border border-stone-800">
-              <span className="text-[10px] font-mono uppercase text-stone-400">Counsel / Firm Fee</span>
-              <p className="text-2xl font-serif font-bold text-emerald-400 mt-1">₹{formatINR(firmNet)}</p>
-              <p className="text-[10px] text-stone-500 font-mono mt-1">Base consultation fees</p>
+              <span className="text-[10px] font-mono uppercase text-stone-400">Net Lawyer Earn</span>
+              <p className="text-2xl font-serif font-bold text-emerald-400 mt-1">₹{formatINR(firmSummary.netLawyerEarn)}</p>
+              <p className="text-[10px] text-stone-500 font-mono mt-1">
+                In escrow: ₹{formatINR(firmSummary.inEscrowLawyer)}
+              </p>
             </div>
             <div className="p-4 rounded-xl bg-[#221C1A] border border-stone-800">
-              <span className="text-[10px] font-mono uppercase text-stone-400">Platform Fee (10%)</span>
-              <p className="text-2xl font-serif font-bold text-amber-400 mt-1">₹{formatINR(firmPlatformCut)}</p>
-              <p className="text-[10px] text-stone-500 font-mono mt-1">Excludes 18% GST</p>
+              <span className="text-[10px] font-mono uppercase text-stone-400">Platform (Fee + GST)</span>
+              <p className="text-2xl font-serif font-bold text-amber-400 mt-1">₹{formatINR(firmSummary.platformTotal)}</p>
+              <p className="text-[10px] text-stone-500 font-mono mt-1">
+                Fee ₹{formatINR(firmSummary.platformFeeTotal)} + GST ₹{formatINR(firmSummary.platformGstTotal)}
+              </p>
             </div>
           </div>
         </div>
@@ -535,19 +582,25 @@ export const AdminFinancePage = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
             <div className="p-4 rounded-xl bg-[#221C1A] border border-stone-800">
-              <span className="text-[10px] font-mono uppercase text-stone-400">Total Consultations Gross</span>
-              <p className="text-2xl font-serif font-bold text-cream-50 mt-1">₹{formatINR(advGross)}</p>
-              <p className="text-[10px] text-stone-500 font-mono mt-1">{advAppts.length} consultations recorded</p>
+              <span className="text-[10px] font-mono uppercase text-stone-400">Net Revenue</span>
+              <p className="text-2xl font-serif font-bold text-cream-50 mt-1">₹{formatINR(advSummary.netRevenue)}</p>
+              <p className="text-[10px] text-stone-500 font-mono mt-1">
+                {advSummary.paidCount} paid · {advSummary.totalCount} total consultations
+              </p>
             </div>
             <div className="p-4 rounded-xl bg-[#221C1A] border border-stone-800">
-              <span className="text-[10px] font-mono uppercase text-stone-400">Net Practitioner Fee</span>
-              <p className="text-2xl font-serif font-bold text-emerald-400 mt-1">₹{formatINR(advNet)}</p>
-              <p className="text-[10px] text-stone-500 font-mono mt-1">Settled to advocate wallet</p>
+              <span className="text-[10px] font-mono uppercase text-stone-400">Net Lawyer Earn</span>
+              <p className="text-2xl font-serif font-bold text-emerald-400 mt-1">₹{formatINR(advSummary.netLawyerEarn)}</p>
+              <p className="text-[10px] text-stone-500 font-mono mt-1">
+                In escrow: ₹{formatINR(advSummary.inEscrowLawyer)}
+              </p>
             </div>
             <div className="p-4 rounded-xl bg-[#221C1A] border border-stone-800">
-              <span className="text-[10px] font-mono uppercase text-stone-400">Platform Fee (10%)</span>
-              <p className="text-2xl font-serif font-bold text-amber-400 mt-1">₹{formatINR(advPlatformCut)}</p>
-              <p className="text-[10px] text-stone-500 font-mono mt-1">Excludes 18% GST</p>
+              <span className="text-[10px] font-mono uppercase text-stone-400">Platform (Fee + GST)</span>
+              <p className="text-2xl font-serif font-bold text-amber-400 mt-1">₹{formatINR(advSummary.platformTotal)}</p>
+              <p className="text-[10px] text-stone-500 font-mono mt-1">
+                Fee ₹{formatINR(advSummary.platformFeeTotal)} + GST ₹{formatINR(advSummary.platformGstTotal)}
+              </p>
             </div>
           </div>
         </div>
