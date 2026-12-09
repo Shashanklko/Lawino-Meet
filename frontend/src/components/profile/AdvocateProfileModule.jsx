@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   User,
   ShieldCheck,
@@ -383,14 +384,15 @@ export const AdvocateProfileModule = ({ user, onSaveToast }) => {
         </div>
 
         <div className="flex items-center space-x-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => setIsPreviewModalOpen(true)}
+          <Link
+            to={`/lawyers/${encodeURIComponent(profile?.slug || profile?.username || user?.username || user?.publicId || '')}`}
+            target="_blank"
+            rel="noopener noreferrer"
             className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white font-semibold text-xs transition cursor-pointer flex items-center space-x-2 shadow-xs"
           >
             <Eye className="w-3.5 h-3.5 text-amber-400" />
-            <span>Preview Public Profile</span>
-          </button>
+            <span>View Public Profile</span>
+          </Link>
         </div>
       </div>
 

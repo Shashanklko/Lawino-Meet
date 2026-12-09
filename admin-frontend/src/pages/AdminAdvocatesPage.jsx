@@ -18,6 +18,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
+import { getClientPortalUrl } from '../utils/domainConfig';
 
 export const AdminAdvocatesPage = () => {
   const [advocates, setAdvocates] = useState([]);
@@ -304,13 +305,24 @@ export const AdminAdvocatesPage = () => {
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setSelectedAdvocate(null)}
-                className="p-1 rounded-lg hover:bg-stone-800 text-stone-400 hover:text-white"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div className="flex items-center space-x-2">
+                <a
+                  href={getClientPortalUrl(`/lawyers/${encodeURIComponent(selectedAdvocate.username || selectedAdvocate.publicId || '')}`)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-amber-300 border border-stone-700 text-[11px] font-semibold transition"
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>View Public Profile</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setSelectedAdvocate(null)}
+                  className="p-1 rounded-lg hover:bg-stone-800 text-stone-400 hover:text-white"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
             {/* Professional & Academic Credentials */}
