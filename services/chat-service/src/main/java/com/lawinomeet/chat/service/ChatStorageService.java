@@ -109,8 +109,8 @@ public class ChatStorageService {
             s3Client.putObject(putRequest, RequestBody.fromInputStream(file.getInputStream(), file.getSize()));
             log.info("Successfully uploaded chat document to S3: {}/{}", bucketName, key);
 
-            // Generate a 7-day presigned GET URL so direct browser downloads never hit AccessDenied
-            return generatePresignedUrl(key);
+            // Store permanent internal view route by S3 key so attachments never expire after 7 days
+            return "/api/chat/attachments/view?key=" + java.net.URLEncoder.encode(key, java.nio.charset.StandardCharsets.UTF_8);
         }
     }
 
