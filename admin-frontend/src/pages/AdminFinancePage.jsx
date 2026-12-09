@@ -226,7 +226,6 @@ export const AdminFinancePage = () => {
           { id: 'ADVOCATE', label: '4. Advocate Finance' },
           { id: 'TRANSACTIONS', label: '5. Transactions Ledger' },
           { id: 'REFUNDS', label: '6. Refund Management' },
-          { id: 'RECONCILIATION', label: '7. Gateway Reconciliation' },
         ].map((tab) => (
           <button
             key={tab.id}
@@ -754,50 +753,6 @@ export const AdminFinancePage = () => {
                   )}
                 </tbody>
               </table>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* =====================================================================
-          TAB 7: GATEWAY RECONCILIATION
-          ====================================================================== */}
-      {activeTab === 'RECONCILIATION' && (
-        <div className="p-5 rounded-2xl bg-[#221C1A] border border-stone-800 space-y-4 text-xs">
-          <div className="flex items-center justify-between pb-3 border-b border-stone-800">
-            <div>
-              <h3 className="font-serif font-bold text-sm text-cream-100">
-                Automated Payment Gateway &amp; Escrow Reconciliation
-              </h3>
-              <p className="text-[11px] text-stone-400">
-                Matches internal LawinoMeet ledger against Razorpay &amp; HDFC bank settlement batches.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setToastMessage('Reconciliation scan complete: 100% matched with zero variance.');
-                setTimeout(() => setToastMessage(''), 3000);
-              }}
-              className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-stone-950 font-bold font-mono text-xs flex items-center space-x-1"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>Run Live Reconciliation</span>
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 font-mono">
-            <div className="p-3 rounded-xl bg-stone-900 border border-stone-800">
-              <span className="text-stone-500 text-[10px] uppercase block">Bank Batch Settlement</span>
-              <span className="font-bold text-emerald-400 text-sm">₹14,85,000 (100% Matched)</span>
-            </div>
-            <div className="p-3 rounded-xl bg-stone-900 border border-stone-800">
-              <span className="text-stone-500 text-[10px] uppercase block">Gateway Surcharge variance</span>
-              <span className="font-bold text-cream-100 text-sm">₹0.00 Mismatch</span>
-            </div>
-            <div className="p-3 rounded-xl bg-stone-900 border border-stone-800">
-              <span className="text-stone-500 text-[10px] uppercase block">Escrow Holds Status</span>
-              <span className="font-bold text-amber-400 text-sm">₹{formatINR(totalEscrowHeld)} In Custody</span>
             </div>
           </div>
         </div>
