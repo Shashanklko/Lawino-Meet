@@ -60,7 +60,7 @@ export const userApi = {
     return res.data;
   },
   createLawyerService: async (data) => {
-    const res = await apiClient.post('/api/lawyers/me/services', data);
+    const res = await apiClient.post('/api/lawyers/services', data);
     return res.data;
   },
 

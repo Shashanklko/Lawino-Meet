@@ -17,6 +17,8 @@ import { LevelBadge } from './LevelBadge';
 import { Level2ChangeModal } from './Level2ChangeModal';
 import { ProfileChangeHistory } from './ProfileChangeHistory';
 import { userApi } from '../../api/userApi';
+import { appointmentApi } from '../../api/appointmentApi';
+import { walletApi } from '../../api/walletApi';
 import { useAuth } from '../../context/AuthContext';
 
 export const ClientProfileModule = ({ user, onSaveToast }) => {
@@ -84,57 +86,52 @@ export const ClientProfileModule = ({ user, onSaveToast }) => {
   // Active Sessions
   const [activeSessions, setActiveSessions] = useState([
     {
-      id: 'sess-c01',
-      device: 'Windows 11 PC (Chrome 122)',
-      ip: '103.21.144.92 (Bengaluru, IN)',
+      id: 'sess-current',
+      device: typeof navigator !== 'undefined' ? navigator.userAgent.split('(')[0].trim() || 'Current Browser' : 'Current Browser',
+      ip: 'Active browser session',
       lastActive: 'Active now (Current session)',
       isCurrent: true,
-    },
-    {
-      id: 'sess-c02',
-      device: 'iPhone 15 Pro (Safari Mobile)',
-      ip: '49.207.211.8 (Bengaluru, IN)',
-      lastActive: '3 hours ago',
-      isCurrent: false,
     },
   ]);
 
   // Client Activity (System Records)
-  const clientActivity = {
-    totalAppointments: 6,
-    upcomingAppointments: 2,
-    completedConsultations: 4,
+  const [clientActivity, setClientActivity] = useState({
+    totalAppointments: 0,
+    upcomingAppointments: 0,
+    completedConsultations: 0,
     cancelledAppointments: 0,
-    totalSpent: '₹12,500',
+    totalSpent: '₹0',
     refundHistoryCount: 0,
-    reviewsSubmitted: 3,
-  };
+    reviewsSubmitted: 0,
+  });
+
+  useEffect(() => {
+    let active = true;
+    Promise.allSettled([appointmentApi.getMyAppointments(), walletApi.getMyWallet()]).then(([aptsRes, walletRes]) => {
+      if (!active) return;
+      const apts = aptsRes.status === 'fulfilled' && Array.isArray(aptsRes.value?.data) ? aptsRes.value.data : [];
+      const txs = walletRes.status === 'fulfilled' && Array.isArray(walletRes.value?.data?.recentTransactions)
+        ? walletRes.value.data.recentTransactions
+        : [];
+      const spent = txs
+        .filter((t) => t.type === 'PAYMENT_DEDUCTION')
+        .reduce((sum, t) => sum + Math.abs(Number(t.amount || 0)), 0);
+      const refunds = txs.filter((t) => t.type === 'REFUND').length;
+      setClientActivity({
+        totalAppointments: apts.length,
+        upcomingAppointments: apts.filter((a) => ['PENDING', 'AWAITING_PAYMENT', 'CONFIRMED', 'IN_PROGRESS'].includes(a.status)).length,
+        completedConsultations: apts.filter((a) => a.status === 'COMPLETED').length,
+        cancelledAppointments: apts.filter((a) => a.status === 'CANCELLED').length,
+        totalSpent: `₹${spent.toLocaleString('en-IN')}`,
+        refundHistoryCount: refunds,
+        reviewsSubmitted: 0,
+      });
+    });
+    return () => { active = false; };
+  }, []);
 
   // Profile Change History (Audit Trail)
-  const [changeHistory, setChangeHistory] = useState([
-    {
-      id: 'cch-001',
-      date: '16 Nov 2026, 01:40 AM',
-      field: 'Preferred Language of Advice',
-      oldValue: 'English Only',
-      newValue: 'English & Hindi',
-      status: 'UPDATED',
-      level: 'Level 1 Standard',
-      reviewer: 'Self (Client Update)',
-      remarks: 'Updated language preferences for consultation dockets.',
-    },
-    {
-      id: 'cch-002',
-      date: '12 Jan 2026, 11:15 AM',
-      field: 'Primary Contact Mobile (OTP)',
-      oldValue: '+91 98112 00000',
-      newValue: '+91 98765 43210',
-      status: 'APPROVED',
-      level: 'Level 2 OTP Verified',
-      reviewer: 'SMS Gateway OTP Verification',
-      remarks: 'Validated via 6-digit cryptographic SMS OTP.',
-    },
-  ]);
+  const [changeHistory, setChangeHistory] = useState([]);
 
   // Handle Level 1 Save
   const handleLevel1Save = async (e) => {

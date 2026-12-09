@@ -119,6 +119,24 @@ public class LawyerService {
         LawyerProfile profile = lawyerProfileRepository.findByUserPublicId(userPublicId)
                 .orElseThrow(() -> new ApiException("Lawyer profile not found", HttpStatus.NOT_FOUND, "LAWYER_NOT_FOUND"));
 
+        LegalService existing = profile.getServices() != null
+                ? profile.getServices().stream()
+                        .filter(s -> s.getConsultationType() == request.getConsultationType() && s.isActive())
+                        .findFirst()
+                        .orElse(null)
+                : null;
+
+        if (existing != null) {
+            existing.setServiceName(request.getServiceName().trim());
+            if (request.getDescription() != null) {
+                existing.setDescription(request.getDescription());
+            }
+            existing.setDurationMinutes(request.getDurationMinutes());
+            existing.setConsultationFee(request.getConsultationFee());
+            existing.setCurrency(request.getCurrency());
+            return LegalServiceDto.fromEntity(legalServiceRepository.save(existing));
+        }
+
         LegalService service = LegalService.builder()
                 .lawyerProfile(profile)
                 .serviceName(request.getServiceName().trim())

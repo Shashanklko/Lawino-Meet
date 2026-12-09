@@ -201,6 +201,22 @@ export const AdvocateProfileModule = ({ user, onSaveToast }) => {
 
     try {
       const res = await userApi.updateLawyerProfile(payload);
+      const feeSyncs = [
+        { type: 'ONLINE', name: 'Online Video Consultation', fee: Number(onlineFee), duration: 30 },
+        { type: 'IN_PERSON', name: 'In-Office Chamber Consultation', fee: Number(chamberFee), duration: 45 },
+        { type: 'CHAT', name: 'Chat Advisory Consultation', fee: Number(chatFee), duration: 30 },
+      ].filter((item) => Number.isFinite(item.fee) && item.fee > 0);
+
+      for (const item of feeSyncs) {
+        await userApi.createLawyerService({
+          serviceName: item.name,
+          consultationType: item.type,
+          durationMinutes: item.duration,
+          consultationFee: item.fee,
+          currency: 'INR',
+        });
+      }
+
       const updated = res?.data;
       if (updated) {
         setProfile(updated);

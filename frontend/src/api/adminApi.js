@@ -42,7 +42,10 @@ export const adminApi = {
     };
   },
 
-  updateClientStatus: () => unavailable('Client status management'),
+  updateClientStatus: async (publicId, status, reason = '') => {
+    const res = await apiClient.patch(`/api/admin/clients/${encodeURIComponent(publicId)}/status`, { status, reason });
+    return res.data;
+  },
   addClientNote: () => unavailable('Client notes'),
 
   getAdvocates: async () => {
@@ -135,7 +138,10 @@ export const adminApi = {
   updateTicketStatus: () => unavailable('Support ticket updates'),
   sendTicketMessage: () => unavailable('Support ticket messaging'),
   getFinanceOverview: () => unavailable('Finance overview'),
-  approveRefund: () => unavailable('Refund management'),
+  approveRefund: async (appointmentPublicId, reason = '') => {
+    const res = await apiClient.post(`/api/admin/appointments/${encodeURIComponent(appointmentPublicId)}/full-refund`, { reason });
+    return res.data;
+  },
   getWithdrawals: async (params = {}) => {
     const res = await apiClient.get('/api/admin/withdrawals', { params });
     return { success: true, data: listPayload(payload(res)) };
