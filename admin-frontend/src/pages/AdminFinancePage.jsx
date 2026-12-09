@@ -32,8 +32,10 @@ export const AdminFinancePage = () => {
   const [loading, setLoading] = useState(true);
 
   // Filters
-  const [selectedFirmId, setSelectedFirmId] = useState('firm-001');
-  const [selectedAdvocateId, setSelectedAdvocateId] = useState('adv-001');
+  const [firms, setFirms] = useState([]);
+  const [advocates, setAdvocates] = useState([]);
+  const [selectedFirmId, setSelectedFirmId] = useState('');
+  const [selectedAdvocateId, setSelectedAdvocateId] = useState('');
   const [searchTxn, setSearchTxn] = useState('');
   const [searchEscrow, setSearchEscrow] = useState('');
   const [toastMessage, setToastMessage] = useState('');
@@ -44,9 +46,25 @@ export const AdminFinancePage = () => {
 
   const loadFinance = async () => {
     setLoading(true);
-    const res = await adminApi.getFinanceOverview();
-    if (res.success) {
-      setFinanceData(res.data);
+    const [finRes, firmsRes, advsRes] = await Promise.allSettled([
+      adminApi.getFinanceOverview(),
+      adminApi.getFirms(),
+      adminApi.getAdvocates(),
+    ]);
+    if (finRes.status === 'fulfilled' && finRes.value?.success) {
+      setFinanceData(finRes.value.data);
+    }
+    if (firmsRes.status === 'fulfilled' && Array.isArray(firmsRes.value?.data)) {
+      setFirms(firmsRes.value.data);
+      if (firmsRes.value.data.length > 0) {
+        setSelectedFirmId((prev) => prev || firmsRes.value.data[0].publicId);
+      }
+    }
+    if (advsRes.status === 'fulfilled' && Array.isArray(advsRes.value?.data)) {
+      setAdvocates(advsRes.value.data);
+      if (advsRes.value.data.length > 0) {
+        setSelectedAdvocateId((prev) => prev || advsRes.value.data[0].publicId);
+      }
     }
     setLoading(false);
   };
@@ -95,7 +113,17 @@ export const AdminFinancePage = () => {
     return <div className="py-20 text-center text-xs text-stone-400 font-mono">Loading Finance &amp; Escrow Ledgers...</div>;
   }
 
-  const { platformRevenue, transactions = [], refunds = [], escrows = [] } = financeData;
+  const { platformRevenue, transactions = [], refunds = [], escrows = [], appointments = [] } = financeData;
+
+  const firmAppts = appointments.filter((a) => selectedFirmId && a.firmPublicId === selectedFirmId);
+  const firmGross = firmAppts.reduce((s, a) => s + (Number(a.totalCharge ?? a.fee) || 0), 0);
+  const firmNet = firmAppts.reduce((s, a) => s + (Number(a.fee) || 0), 0);
+  const firmPlatformCut = firmAppts.reduce((s, a) => s + (Number(a.platformFee) || Math.round((Number(a.fee) || 0) * 0.1)), 0);
+
+  const advAppts = appointments.filter((a) => selectedAdvocateId && a.lawyerUserPublicId === selectedAdvocateId);
+  const advGross = advAppts.reduce((s, a) => s + (Number(a.totalCharge ?? a.fee) || 0), 0);
+  const advNet = advAppts.reduce((s, a) => s + (Number(a.fee) || 0), 0);
+  const advPlatformCut = advAppts.reduce((s, a) => s + (Number(a.platformFee) || Math.round((Number(a.fee) || 0) * 0.1)), 0);
 
   const filteredTransactions = transactions.filter((tx) =>
     (tx.client || '').toLowerCase().includes(searchTxn.toLowerCase()) ||
@@ -377,7 +405,7 @@ export const AdminFinancePage = () => {
               <p className="text-2xl font-serif font-bold text-cream-50 mt-1">
                 ₹{formatINR(platformRevenue?.commissionThisMonth)}
               </p>
-              <p className="text-[10px] text-emerald-400 font-mono mt-1">+14.2% vs previous cycle</p>
+              <p className="text-[10px] text-stone-500 font-mono mt-1">Current billing cycle</p>
             </div>
 
             <div className="p-4 rounded-xl bg-[#221C1A] border border-stone-800">
@@ -448,8 +476,15 @@ export const AdminFinancePage = () => {
                 onChange={(e) => setSelectedFirmId(e.target.value)}
                 className="bg-stone-900 border border-stone-700 text-cream-100 text-xs rounded-xl px-3 py-1.5 focus:outline-none focus:border-amber-500"
               >
-                <option value="firm-001">Lex Veritas Legal LLP (Delhi)</option>
-                <option value="firm-002">Shardul Juris Associates (Mumbai)</option>
+                {firms.length === 0 ? (
+                  <option value="">No registered firms found</option>
+                ) : (
+                  firms.map((f) => (
+                    <option key={f.publicId} value={f.publicId}>
+                      {f.firmName} {f.city ? `(${f.city})` : ''}
+                    </option>
+                  ))
+                )}
               </select>
             </div>
           </div>
@@ -457,18 +492,18 @@ export const AdminFinancePage = () => {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
             <div className="p-4 rounded-xl bg-[#221C1A] border border-stone-800">
               <span className="text-[10px] font-mono uppercase text-stone-400">Total Billed Volume</span>
-              <p className="text-2xl font-serif font-bold text-cream-50 mt-1">₹{formatINR(1245000)}</p>
-              <p className="text-[10px] text-stone-500 font-mono mt-1">214 consultations across 12 partners</p>
+              <p className="text-2xl font-serif font-bold text-cream-50 mt-1">₹{formatINR(firmGross)}</p>
+              <p className="text-[10px] text-stone-500 font-mono mt-1">{firmAppts.length} consultations recorded</p>
             </div>
             <div className="p-4 rounded-xl bg-[#221C1A] border border-stone-800">
-              <span className="text-[10px] font-mono uppercase text-stone-400">Firm Net Share (90%)</span>
-              <p className="text-2xl font-serif font-bold text-emerald-400 mt-1">₹{formatINR(1120500)}</p>
-              <p className="text-[10px] text-stone-500 font-mono mt-1">Disbursed via automated CMS</p>
+              <span className="text-[10px] font-mono uppercase text-stone-400">Counsel / Firm Fee</span>
+              <p className="text-2xl font-serif font-bold text-emerald-400 mt-1">₹{formatINR(firmNet)}</p>
+              <p className="text-[10px] text-stone-500 font-mono mt-1">Base consultation fees</p>
             </div>
             <div className="p-4 rounded-xl bg-[#221C1A] border border-stone-800">
-              <span className="text-[10px] font-mono uppercase text-stone-400">Platform Retainer (10%)</span>
-              <p className="text-2xl font-serif font-bold text-amber-400 mt-1">₹{formatINR(124500)}</p>
-              <p className="text-[10px] text-stone-500 font-mono mt-1">Net GST invoice generated</p>
+              <span className="text-[10px] font-mono uppercase text-stone-400">Platform Fee (10%)</span>
+              <p className="text-2xl font-serif font-bold text-amber-400 mt-1">₹{formatINR(firmPlatformCut)}</p>
+              <p className="text-[10px] text-stone-500 font-mono mt-1">Excludes 18% GST</p>
             </div>
           </div>
         </div>
@@ -486,26 +521,33 @@ export const AdminFinancePage = () => {
               onChange={(e) => setSelectedAdvocateId(e.target.value)}
               className="bg-stone-900 border border-stone-700 text-cream-100 text-xs rounded-xl px-3 py-1.5 focus:outline-none focus:border-amber-500"
             >
-              <option value="adv-001">Adv. Priya Sharma (Bar Council D/1234/2018)</option>
-              <option value="adv-002">Adv. Rajeshwar Rao (Bar Council MH/5678/2015)</option>
+              {advocates.length === 0 ? (
+                <option value="">No advocates found</option>
+              ) : (
+                advocates.map((a) => (
+                  <option key={a.publicId} value={a.publicId}>
+                    {a.fullName} {a.barCouncilNumber ? `(${a.barCouncilNumber})` : ''}
+                  </option>
+                ))
+              )}
             </select>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
             <div className="p-4 rounded-xl bg-[#221C1A] border border-stone-800">
               <span className="text-[10px] font-mono uppercase text-stone-400">Total Consultations Gross</span>
-              <p className="text-2xl font-serif font-bold text-cream-50 mt-1">₹{formatINR(342000)}</p>
-              <p className="text-[10px] text-stone-500 font-mono mt-1">82 fulfilled chamber sessions</p>
+              <p className="text-2xl font-serif font-bold text-cream-50 mt-1">₹{formatINR(advGross)}</p>
+              <p className="text-[10px] text-stone-500 font-mono mt-1">{advAppts.length} consultations recorded</p>
             </div>
             <div className="p-4 rounded-xl bg-[#221C1A] border border-stone-800">
-              <span className="text-[10px] font-mono uppercase text-stone-400">Net Practitioner Take-home</span>
-              <p className="text-2xl font-serif font-bold text-emerald-400 mt-1">₹{formatINR(307800)}</p>
-              <p className="text-[10px] text-stone-500 font-mono mt-1">Direct NEFT/RTGS settlement</p>
+              <span className="text-[10px] font-mono uppercase text-stone-400">Net Practitioner Fee</span>
+              <p className="text-2xl font-serif font-bold text-emerald-400 mt-1">₹{formatINR(advNet)}</p>
+              <p className="text-[10px] text-stone-500 font-mono mt-1">Settled to advocate wallet</p>
             </div>
             <div className="p-4 rounded-xl bg-[#221C1A] border border-stone-800">
-              <span className="text-[10px] font-mono uppercase text-stone-400">Platform Cut (10%)</span>
-              <p className="text-2xl font-serif font-bold text-amber-400 mt-1">₹{formatINR(34200)}</p>
-              <p className="text-[10px] text-stone-500 font-mono mt-1">TDS Certificate Form 16A filed</p>
+              <span className="text-[10px] font-mono uppercase text-stone-400">Platform Fee (10%)</span>
+              <p className="text-2xl font-serif font-bold text-amber-400 mt-1">₹{formatINR(advPlatformCut)}</p>
+              <p className="text-[10px] text-stone-500 font-mono mt-1">Excludes 18% GST</p>
             </div>
           </div>
         </div>

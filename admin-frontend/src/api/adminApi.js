@@ -281,6 +281,13 @@ export const adminApi = {
           appointmentStatus: a.appointmentStatus || a.status || 'CONFIRMED',
           paymentStatus: a.paymentStatus || 'PAID (ESCROW)',
           bookingChannel: a.firmPublicId ? 'FIRM' : 'INDEPENDENT',
+          firmPublicId: a.firmPublicId || null,
+          platformFee: Number(a.platformFee ?? Math.round(feeAmount * 0.1)),
+          platformGst: Number(a.platformGst ?? 0),
+          totalCharge: Number(a.totalCharge ?? feeAmount),
+          refundAmount: a.refundAmount != null ? Number(a.refundAmount) : null,
+          refundConcernStatus: a.refundConcernStatus || null,
+          refundConcernReason: a.refundConcernReason || null,
           clientUsername: a.clientUsername,
           lawyerUsername: a.lawyerUsername,
           clientUserPublicId: a.clientUserPublicId,
@@ -445,6 +452,18 @@ export const adminApi = {
         };
       });
 
+      const channelMap = {};
+      appts.forEach((a) => {
+        const key = a.bookingChannel === 'FIRM' ? 'Law Firm Channel' : 'Independent Counsel';
+        if (!channelMap[key]) channelMap[key] = { channel: key, volume: 0, commission: 0 };
+        channelMap[key].volume += Number(a.fee) || 0;
+        channelMap[key].commission += Number(a.platformFee) || Math.round((Number(a.fee) || 0) * 0.1);
+      });
+      const revenueByChannel = Object.values(channelMap).map((ch) => ({
+        ...ch,
+        share: totalVolume > 0 ? `${Math.round((ch.volume / totalVolume) * 100)}%` : '0%',
+      }));
+
       return {
         success: true,
         data: {
@@ -456,13 +475,12 @@ export const adminApi = {
             monthlyTrends: totalVolume > 0 ? [
               { month: 'Current Period', gross: totalVolume, commission: totalCommission },
             ] : [],
-            revenueByChannel: totalVolume > 0 ? [
-              { channel: 'Consultations', share: '100%', amount: totalVolume },
-            ] : [],
+            revenueByChannel,
           },
           transactions,
           refunds,
           escrows,
+          appointments: appts,
         },
       };
     } catch {
