@@ -281,15 +281,26 @@ export const AdminAdvocatesPage = () => {
           <div className="bg-[#1E1917] border border-stone-700 rounded-3xl max-w-2xl w-full p-6 text-xs text-stone-300 shadow-2xl max-h-[90vh] overflow-y-auto space-y-4 animate-in fade-in zoom-in-95">
             <div className="flex items-start justify-between pb-3 border-b border-stone-800">
               <div className="flex items-center space-x-3">
-                <img
-                  src={selectedAdvocate.avatar}
-                  alt={selectedAdvocate.fullName}
-                  className="w-12 h-12 rounded-xl object-cover ring-2 ring-amber-500/40"
-                />
+                <div className="w-12 h-12 rounded-xl bg-stone-800 text-amber-300 flex items-center justify-center font-serif font-bold text-base ring-2 ring-amber-500/40 shrink-0 overflow-hidden">
+                  {selectedAdvocate.avatar ? (
+                    <img
+                      src={selectedAdvocate.avatar}
+                      alt={selectedAdvocate.fullName}
+                      className="w-full h-full object-cover"
+                      onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                    />
+                  ) : (
+                    (selectedAdvocate.fullName || 'A')[0]?.toUpperCase()
+                  )}
+                </div>
                 <div>
                   <h3 className="font-serif font-bold text-base text-cream-50">{selectedAdvocate.fullName}</h3>
                   <p className="text-[11px] font-mono text-stone-400">
-                    {selectedAdvocate.barCouncilNumber} • {selectedAdvocate.courtOfPractice}
+                    {[
+                      selectedAdvocate.username ? `@${selectedAdvocate.username}` : '',
+                      selectedAdvocate.enrollmentNumber || selectedAdvocate.barCouncilNumber,
+                      [selectedAdvocate.city, selectedAdvocate.state].filter(Boolean).join(', '),
+                    ].filter(Boolean).join(' • ')}
                   </p>
                 </div>
               </div>
@@ -303,47 +314,102 @@ export const AdminAdvocatesPage = () => {
             </div>
 
             {/* Professional & Academic Credentials */}
-            <div className="p-3.5 rounded-xl bg-stone-900 border border-stone-800 space-y-2">
-              <p className="font-serif font-bold text-cream-100 text-xs">Professional Degree &amp; Court Accreditation</p>
-              <div className="grid grid-cols-2 gap-2 text-[11px]">
+            <div className="p-3.5 rounded-xl bg-stone-900 border border-stone-800 space-y-2.5">
+              <p className="font-serif font-bold text-cream-100 text-xs">Professional Degree &amp; Bar Credentials</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[11px]">
                 <div>
-                  <span className="text-stone-500 block">Degree:</span>
-                  <span className="font-medium text-stone-200">{selectedAdvocate.degree}</span>
+                  <span className="text-stone-500 block">Qualifications / Degree:</span>
+                  <span className="font-medium text-stone-200">{selectedAdvocate.qualification || selectedAdvocate.degree || 'Not specified'}</span>
                 </div>
                 <div>
-                  <span className="text-stone-500 block">Bar Council State:</span>
-                  <span className="font-medium text-stone-200">{selectedAdvocate.barCouncilState}</span>
+                  <span className="text-stone-500 block">State Bar Council:</span>
+                  <span className="font-medium text-stone-200">{selectedAdvocate.barCouncil || selectedAdvocate.barCouncilState || 'Not submitted'}</span>
+                </div>
+                <div>
+                  <span className="text-stone-500 block">Enrollment Number &amp; Year:</span>
+                  <span className="font-mono font-medium text-stone-200">
+                    {selectedAdvocate.enrollmentNumber || 'Not submitted'}
+                    {selectedAdvocate.enrollmentYear ? ` (${selectedAdvocate.enrollmentYear})` : ''}
+                  </span>
                 </div>
                 <div>
                   <span className="text-stone-500 block">Experience:</span>
-                  <span className="font-medium text-stone-200">{selectedAdvocate.experienceYears} Years Active Practice</span>
+                  <span className="font-medium text-stone-200">{selectedAdvocate.experienceYears || 0} Years Active Practice</span>
                 </div>
                 <div>
-                  <span className="text-stone-500 block">Consultation Volume:</span>
-                  <span className="font-medium text-stone-200">{selectedAdvocate.totalConsultations} Hearings ({selectedAdvocate.completionRate})</span>
+                  <span className="text-stone-500 block">Specializations:</span>
+                  <span className="font-medium text-stone-200">{selectedAdvocate.specialization || 'General Practice'}</span>
                 </div>
+                <div>
+                  <span className="text-stone-500 block">Contact:</span>
+                  <span className="font-medium text-stone-200">
+                    {[selectedAdvocate.email, selectedAdvocate.phone].filter(Boolean).join(' • ') || 'Not provided'}
+                  </span>
+                </div>
+                {selectedAdvocate.chamberAddress && (
+                  <div className="sm:col-span-2">
+                    <span className="text-stone-500 block">Chamber / Office Address (Offline):</span>
+                    <span className="font-medium text-stone-200">{selectedAdvocate.chamberAddress}</span>
+                  </div>
+                )}
               </div>
+              {selectedAdvocate.biography && (
+                <div className="pt-2 border-t border-stone-800/80">
+                  <span className="text-stone-500 block text-[10px] mb-0.5">Biography:</span>
+                  <p className="text-[11px] text-stone-300 leading-relaxed">{selectedAdvocate.biography}</p>
+                </div>
+              )}
+              {selectedAdvocate.services?.length > 0 && (
+                <div className="pt-2 border-t border-stone-800/80 flex flex-wrap gap-2">
+                  {selectedAdvocate.services.map((srv, idx) => (
+                    <span key={idx} className="px-2 py-0.5 rounded bg-stone-800 text-[10px] font-mono text-amber-300">
+                      {srv.consultationType}: ₹{Number(srv.consultationFee || 0).toLocaleString('en-IN')}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Submitted Documents Inspection */}
             <div className="space-y-2">
               <p className="font-serif font-bold text-cream-100 text-xs">Submitted Verification Artifacts</p>
-              <div className="space-y-1.5">
-                {selectedAdvocate.documents?.map((doc, idx) => (
-                  <div key={idx} className="p-3 rounded-xl bg-stone-900 border border-stone-800 flex items-center justify-between">
-                    <div className="flex items-center space-x-2">
-                      <FileText className="w-4 h-4 text-amber-500" />
-                      <div>
-                        <p className="font-semibold text-stone-200 text-xs">{doc.name}</p>
-                        <p className="text-[10px] font-mono text-stone-500">{doc.type}</p>
+              {selectedAdvocate.verificationDriveLink || selectedAdvocate.verificationNotes ? (
+                <div className="p-3 rounded-xl bg-stone-900 border border-stone-800 space-y-2">
+                  {selectedAdvocate.verificationDriveLink && (
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center space-x-2 min-w-0">
+                        <FileText className="w-4 h-4 text-amber-500 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="font-semibold text-stone-200 text-xs">Bar Council Verification Proof</p>
+                          <p className="text-[10px] font-mono text-stone-400 truncate">{selectedAdvocate.verificationDriveLink}</p>
+                        </div>
                       </div>
+                      <a
+                        href={selectedAdvocate.verificationDriveLink}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-950/70 text-amber-300 border border-amber-800/60 text-[10px] font-mono shrink-0 hover:bg-amber-900/70"
+                      >
+                        Open Proof <ExternalLink className="w-3 h-3" />
+                      </a>
                     </div>
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-800">
-                      Authenticity Verified
-                    </span>
-                  </div>
-                ))}
-              </div>
+                  )}
+                  {selectedAdvocate.verificationNotes && (
+                    <p className="text-[11px] text-stone-400">
+                      <strong className="text-stone-300">Notes:</strong> {selectedAdvocate.verificationNotes}
+                    </p>
+                  )}
+                  {selectedAdvocate.verificationRequestedAt && (
+                    <p className="text-[10px] font-mono text-stone-500">
+                      Submitted: {new Date(selectedAdvocate.verificationRequestedAt).toLocaleString('en-IN')}
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <div className="p-3 rounded-xl bg-stone-900/70 border border-stone-800 text-[11px] text-stone-500">
+                  No verification proof links or notes submitted yet.
+                </div>
+              )}
             </div>
 
             {/* Verification Actions */}

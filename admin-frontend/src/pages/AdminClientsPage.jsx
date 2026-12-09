@@ -249,7 +249,13 @@ export const AdminClientsPage = () => {
               <div>
                 <h3 className="font-serif font-bold text-base text-cream-50">{selectedClient.fullName}</h3>
                 <p className="text-[11px] font-mono text-stone-400">
-                  {selectedClient.clientId} • Registered {new Date(selectedClient.registrationDate || selectedClient.registeredDate || Date.now()).toLocaleDateString('en-IN')}
+                  {selectedClient.clientId}
+                  {selectedClient.username ? ` • @${selectedClient.username}` : ''}
+                  {selectedClient.registrationDate
+                    ? ` • Registered ${new Date(selectedClient.registrationDate).toLocaleDateString('en-IN')}`
+                    : selectedClient.registeredDate
+                    ? ` • Registered ${selectedClient.registeredDate}`
+                    : ''}
                 </p>
               </div>
               <button
@@ -283,10 +289,60 @@ export const AdminClientsPage = () => {
 
             {/* Contact details */}
             <div className="p-3 rounded-xl bg-stone-900/60 border border-stone-800 space-y-1">
-              <p className="font-semibold text-stone-300">Contact Information</p>
-              <p className="text-[11px] text-stone-400">Email: {selectedClient.email}</p>
-              <p className="text-[11px] text-stone-400">Phone: {selectedClient.phone}</p>
-              <p className="text-[11px] text-stone-400">Jurisdiction: {selectedClient.city}, {selectedClient.state}</p>
+              <p className="font-semibold text-stone-300">Contact &amp; Location Information</p>
+              <p className="text-[11px] text-stone-400">Email: {selectedClient.email || 'Not provided'}</p>
+              <p className="text-[11px] text-stone-400">Phone: {selectedClient.phone || 'Not provided'}</p>
+              <p className="text-[11px] text-stone-400">
+                Location: {[selectedClient.city, selectedClient.state, selectedClient.country].filter(Boolean).join(', ') || 'Not provided'}
+              </p>
+            </div>
+
+            {/* Client Account Approval / Status Actions */}
+            <div className="pt-2 border-t border-stone-800 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[10px] font-mono text-stone-400">
+                Account Status: <strong className="text-cream-100">{selectedClient.status}</strong>
+              </span>
+              <div className="flex items-center gap-2">
+                {selectedClient.status !== 'ACTIVE' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const c = selectedClient;
+                      setSelectedClient(null);
+                      setActionModal({ client: c, actionType: 'ACTIVATE' });
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs cursor-pointer"
+                  >
+                    Approve / Activate
+                  </button>
+                )}
+                {selectedClient.status === 'ACTIVE' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const c = selectedClient;
+                      setSelectedClient(null);
+                      setActionModal({ client: c, actionType: 'RESTRICT' });
+                    }}
+                    className="px-3 py-1.5 rounded-xl border border-amber-800 bg-amber-950/70 hover:bg-amber-900 text-amber-300 font-semibold text-xs cursor-pointer"
+                  >
+                    Restrict Account
+                  </button>
+                )}
+                {selectedClient.status !== 'SUSPENDED' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const c = selectedClient;
+                      setSelectedClient(null);
+                      setActionModal({ client: c, actionType: 'SUSPEND' });
+                    }}
+                    className="px-3 py-1.5 rounded-xl border border-rose-800 bg-rose-950/70 hover:bg-rose-900 text-rose-300 font-semibold text-xs cursor-pointer"
+                  >
+                    Suspend
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* Internal Admin Notes */}
