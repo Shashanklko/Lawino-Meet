@@ -1193,65 +1193,60 @@ export const ClientDashboardPage = () => {
               const isFirmAndIndep = adv.practiceArrangement === 'FIRM_AND_INDEPENDENT';
               const isPureIndep = !adv.firmAffiliation;
 
+              const firmLabel = adv.firmAffiliation?.firmName || adv.associatedFirmName || null;
+              const qualText = adv.qualification || adv.barCouncilNumber || 'Bar Council Enrolled';
+              const initial = (adv.fullName || 'A').replace(/^Adv\.\s*/i, '').charAt(0).toUpperCase();
+
               return (
                 <div
                   key={adv.publicId}
-                  className="rounded-xl border border-[var(--border-cream)] bg-white/95 backdrop-blur-sm p-4 flex flex-col justify-between hover:border-stone-400 hover:shadow-xs transition"
+                  className="rounded-2xl border border-[#E8E2D8] bg-white p-4 flex flex-col justify-between hover:border-[#831826]/40 hover:shadow-sm transition"
                 >
                   <div>
-                    {/* Practice Affiliation Header Badge */}
-                    <div className="flex items-center justify-between gap-1 mb-2.5">
-                      {isFirmExclusive ? (
-                        <span className="inline-flex items-center space-x-1 text-[10px] font-mono px-2 py-0.5 rounded-full bg-blue-50 text-blue-800 border border-blue-200">
-                          <Building className="w-2.5 h-2.5" />
-                          <span>Firm Exclusive Counsel</span>
-                        </span>
-                      ) : isFirmAndIndep ? (
-                        <span className="inline-flex items-center space-x-1 text-[10px] font-mono px-2 py-0.5 rounded-full bg-purple-50 text-purple-800 border border-purple-200">
-                          <Building className="w-2.5 h-2.5" />
-                          <span>Firm Partner & Independent</span>
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center space-x-1 text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-50 text-amber-900 border border-amber-200">
-                          <ShieldCheck className="w-2.5 h-2.5" />
-                          <span>Independent Advocate</span>
-                        </span>
-                      )}
-
-                      <span className="text-[10px] font-mono text-stone-400">
-                        {adv.barCouncilNumber}
-                      </span>
-                    </div>
-
-                    {/* Advocate Profile Core */}
-                    <div className="flex items-start space-x-3 mb-3">
-                      <Link
-                        to={`/lawyers/${adv.username || adv.slug || adv.publicId}`}
-                        className="w-11 h-11 rounded-xl bg-[var(--bg-primary)] text-white flex items-center justify-center font-serif font-bold text-base shadow-xs shrink-0 hover:opacity-90 transition"
-                        title="View Full Profile"
-                      >
-                        {adv.fullName[4] || 'A'}
-                      </Link>
-                      <div className="overflow-hidden">
+                    {/* Top Row: Avatar, Name, Verified, Price */}
+                    <div className="flex items-start justify-between gap-2.5 mb-2.5">
+                      <div className="flex items-start space-x-2.5 min-w-0">
                         <Link
                           to={`/lawyers/${adv.username || adv.slug || adv.publicId}`}
-                          className="font-serif font-bold text-sm text-stone-900 truncate block hover:text-[var(--bg-primary)] hover:underline transition"
+                          className="w-11 h-11 rounded-xl bg-[#4A0E17] text-white flex items-center justify-center font-serif font-bold text-base shadow-xs shrink-0 overflow-hidden hover:opacity-90 transition"
                           title="View Full Profile"
                         >
-                          {adv.fullName}
+                          {adv.profileImageUrl ? (
+                            <img src={adv.profileImageUrl} alt={adv.fullName} className="w-full h-full object-cover" />
+                          ) : (
+                            initial
+                          )}
                         </Link>
-                        <p className="text-[11px] text-stone-500 font-sans truncate">
-                          {adv.specialization?.replace('_', ' ')} • {adv.yearsOfExperience} Years Exp
+                        <div className="min-w-0">
+                          <div className="flex items-center space-x-1">
+                            <Link
+                              to={`/lawyers/${adv.username || adv.slug || adv.publicId}`}
+                              className="font-serif font-bold text-sm text-stone-900 truncate hover:text-[#831826] hover:underline transition"
+                              title="View Full Profile"
+                            >
+                              {adv.fullName}
+                            </Link>
+                            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                          </div>
+                          <p className="text-[10px] text-stone-500 truncate mt-0.5" title={qualText}>
+                            {qualText}
+                          </p>
+                          {(firmLabel || isFirmExclusive || isFirmAndIndep) && (
+                            <Link
+                              to={`/firms/${adv.firmAffiliation?.firmPublicId || adv.firmAffiliation?.firmSlug || 'lex-veritas-legal-llp'}`}
+                              className="inline-flex items-center space-x-1 text-[10px] text-blue-700 hover:underline font-medium truncate mt-0.5"
+                            >
+                              <Building className="w-2.5 h-2.5 shrink-0" />
+                              <span className="truncate">{firmLabel || 'Firm Counsel'}</span>
+                            </Link>
+                          )}
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <p className="font-serif font-bold text-sm text-[#4A0E17]">
+                          ₹{(Number(adv.hourlyRate) || 1500).toLocaleString('en-IN')}
                         </p>
-                        {adv.firmAffiliation && (
-                          <Link
-                            to={`/firms/${adv.firmAffiliation.firmPublicId || adv.firmAffiliation.firmSlug || 'firm-001-lex-veritas'}`}
-                            className="text-[10px] text-blue-700 hover:text-blue-900 hover:underline font-medium truncate block mt-0.5"
-                            title="View Law Firm Profile"
-                          >
-                            {adv.firmAffiliation.firmName} ({adv.firmAffiliation.designation})
-                          </Link>
-                        )}
+                        <p className="text-[9px] text-stone-400">/ retainer</p>
                       </div>
                     </div>
 
@@ -1259,100 +1254,55 @@ export const ClientDashboardPage = () => {
                       {adv.bio}
                     </p>
 
-                    {/* Schedule, Location & Retainer */}
-                    <div className="p-2 rounded-lg bg-[var(--bg-cream-soft)] border border-[var(--border-cream)] text-xs mb-3 space-y-1">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] text-stone-500">Weekly Schedule</span>
-                        <span className="font-semibold text-emerald-800 text-[11px]">
-                          {adv.availableDaysText || 'Available 5 Days (Mon – Fri)'}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] text-stone-500">Working Hours</span>
-                        <span className="font-mono text-stone-700 text-[11px]">
-                          {adv.workingHours || '10:00 AM – 06:00 PM'} (1-Hr Slots)
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] text-stone-500">Chamber Location</span>
-                        <span className="font-semibold text-stone-800 text-[11px]">{adv.city}</span>
-                      </div>
-                      <div className="flex items-center justify-between pt-1 border-t border-stone-200/60">
-                        <span className="text-[11px] text-stone-500">Consultation Retainer</span>
-                        <span className="font-serif font-bold text-stone-900 text-xs">
-                          ₹{(Number(adv.hourlyRate) || 1500).toLocaleString('en-IN')} / session
-                        </span>
-                      </div>
+                    {/* Metadata Pills */}
+                    <div className="flex flex-wrap items-center gap-1.5 mb-3">
+                      <span className="px-2 py-0.5 rounded-md bg-[#831826]/10 text-[#831826] text-[10px] font-medium">
+                        Practice: {(adv.specialization || 'GENERAL').replace(/_/g, ' ')}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-md bg-[#FAF7F2] text-stone-700 text-[10px] font-medium border border-[#E8E2D8]">
+                        {adv.yearsOfExperience} Yrs Exp
+                      </span>
+                      <span className="px-2 py-0.5 rounded-md bg-[#FAF7F2] text-stone-700 text-[10px] font-medium border border-[#E8E2D8] flex items-center space-x-1">
+                        <MapPin className="w-2.5 h-2.5 text-stone-500" />
+                        <span>{adv.city}</span>
+                      </span>
                     </div>
                   </div>
 
-                  {/* Permitted Booking Channels (Rule from Section 5.B) */}
-                  <div className="pt-2 border-t border-stone-100">
-                    {isFirmExclusive ? (
-                      <div className="space-y-1.5">
-                        <div className="grid grid-cols-5 gap-1.5">
-                          <Link
-                            to={`/lawyers/${adv.username || adv.slug || adv.publicId}`}
-                            className="col-span-2 py-2 px-2 rounded-lg border border-stone-300 hover:border-stone-400 bg-white hover:bg-stone-50 text-stone-700 font-semibold text-xs flex items-center justify-center space-x-1 transition shadow-xs text-center cursor-pointer"
-                          >
-                            <span>View Details</span>
-                          </Link>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSelectedLawyerModal({ ...adv, forcedChannel: 'FIRM' });
-                            }}
-                            className="col-span-3 py-2 px-2 rounded-lg bg-blue-800 hover:bg-blue-900 text-white font-semibold text-xs flex items-center justify-center space-x-1.5 transition shadow-xs cursor-pointer"
-                          >
-                            <Building className="w-3.5 h-3.5" />
-                            <span>Request via Firm</span>
-                          </button>
-                        </div>
-                        <p className="text-[9px] text-stone-400 text-center font-sans">
-                          Practices exclusively with {adv.firmAffiliation.firmName}.
-                        </p>
-                      </div>
-                    ) : isFirmAndIndep ? (
-                      <div className="space-y-1.5">
-                        <div className="grid grid-cols-5 gap-1.5">
-                          <Link
-                            to={`/lawyers/${adv.username || adv.slug || adv.publicId}`}
-                            className="col-span-2 py-2 px-2 rounded-lg border border-stone-300 hover:border-stone-400 bg-white hover:bg-stone-50 text-stone-700 font-semibold text-xs flex items-center justify-center space-x-1 transition shadow-xs text-center cursor-pointer"
-                          >
-                            <span>View Details</span>
-                          </Link>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSelectedLawyerModal({ ...adv, forcedChannel: 'INDEPENDENT' });
-                            }}
-                            className="col-span-3 py-2 px-2.5 rounded-lg bg-[var(--bg-primary)] hover:opacity-90 text-white font-semibold text-xs flex items-center justify-center space-x-1.5 transition shadow-xs cursor-pointer"
-                          >
-                            <Calendar className="w-3.5 h-3.5" />
-                            <span>Book Consultation</span>
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="grid grid-cols-5 gap-1.5">
-                        <Link
-                          to={`/lawyers/${adv.username || adv.slug || adv.publicId}`}
-                          className="col-span-2 py-2 px-2 rounded-lg border border-stone-300 hover:border-stone-400 bg-white hover:bg-stone-50 text-stone-700 font-semibold text-xs flex items-center justify-center space-x-1 transition shadow-xs text-center cursor-pointer"
-                        >
-                          <span>View Details</span>
-                        </Link>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedLawyerModal({ ...adv, forcedChannel: 'INDEPENDENT' });
-                          }}
-                          className="col-span-3 py-2 px-2.5 rounded-lg bg-[var(--bg-primary)] hover:opacity-90 text-white font-semibold text-xs flex items-center justify-center space-x-1.5 transition shadow-xs cursor-pointer"
-                        >
-                          <Calendar className="w-3.5 h-3.5" />
-                          <span>Book Consultation</span>
-                        </button>
-                      </div>
-                    )}
+                  {/* Bottom Bar: Modes + Actions */}
+                  <div className="pt-2.5 border-t border-stone-100 flex items-center justify-between gap-2">
+                    <div className="flex items-center space-x-2 text-[10px] text-emerald-700 font-medium">
+                      <span className="inline-flex items-center space-x-1">
+                        <Video className="w-3 h-3" />
+                        <span>Video</span>
+                      </span>
+                      <span className="inline-flex items-center space-x-1 text-stone-600">
+                        <Building className="w-3 h-3" />
+                        <span>Chamber</span>
+                      </span>
+                    </div>
+
+                    <div className="flex items-center space-x-1.5">
+                      <Link
+                        to={`/lawyers/${adv.username || adv.slug || adv.publicId}`}
+                        className="px-2.5 py-1.5 rounded-xl border border-stone-300 hover:bg-stone-50 text-stone-700 font-medium text-[11px] transition"
+                      >
+                        Profile
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedLawyerModal({
+                            ...adv,
+                            forcedChannel: isFirmExclusive ? 'FIRM' : 'INDEPENDENT',
+                          });
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-[#831826] hover:bg-[#6c131f] text-white font-serif font-medium text-[11px] flex items-center space-x-1 transition shadow-xs cursor-pointer"
+                      >
+                        <Calendar className="w-3 h-3" />
+                        <span>{isFirmExclusive ? 'Request via Firm' : 'Consult'}</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
               );
