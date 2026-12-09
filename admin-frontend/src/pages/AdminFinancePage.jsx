@@ -31,21 +31,21 @@ const ThreeDBarChart = ({ bars }) => {
   const maxVal = Math.max(1, ...bars.map((b) => Number(b.value) || 0));
   const chartHeight = 125;
   const baseY = 165;
-  const barWidth = 58;
-  const depthX = 16;
-  const depthY = 10;
-  const startX = 76;
-  const gap = 122;
+  const barWidth = 54;
+  const depthX = 14;
+  const depthY = 9;
+  const startX = 72;
+  const gap = 114;
 
   return (
     <div className="w-full overflow-x-auto">
-      <svg viewBox="0 0 700 215" className="w-full max-w-3xl mx-auto h-auto select-none">
+      <svg viewBox="0 0 780 215" className="w-full max-w-4xl mx-auto h-auto select-none">
         {[0, 0.25, 0.5, 0.75, 1].map((ratio, idx) => {
           const y = baseY - ratio * chartHeight;
           const tickVal = Math.round(maxVal * ratio);
           return (
             <g key={idx}>
-              <line x1="56" y1={y} x2="675" y2={y} stroke="#2e2826" strokeDasharray="3 3" />
+              <line x1="56" y1={y} x2="755" y2={y} stroke="#2e2826" strokeDasharray="3 3" />
               <text x="48" y={y + 3} textAnchor="end" fill="#78716c" fontSize="9" fontFamily="monospace">
                 ₹{tickVal.toLocaleString('en-IN')}
               </text>
@@ -55,7 +55,7 @@ const ThreeDBarChart = ({ bars }) => {
 
         {/* 3D Floor */}
         <polygon
-          points={`56,${baseY} 675,${baseY} ${675 + depthX},${baseY - depthY} ${56 + depthX},${baseY - depthY}`}
+          points={`56,${baseY} 755,${baseY} ${755 + depthX},${baseY - depthY} ${56 + depthX},${baseY - depthY}`}
           fill="#181311"
           stroke="#2e2826"
         />
@@ -128,7 +128,12 @@ export const AdminFinancePage = () => {
   const [searchTxn, setSearchTxn] = useState('');
   const [searchEscrow, setSearchEscrow] = useState('');
   const [companyLedger, setCompanyLedger] = useState([]);
+  const [withdrawals, setWithdrawals] = useState([]);
   const [searchCompanyLedger, setSearchCompanyLedger] = useState('');
+  const [periodMode, setPeriodMode] = useState('YEARLY'); // 'ALL' | 'YEARLY' | 'QUARTERLY' | 'MONTHLY'
+  const [selectedYear, setSelectedYear] = useState(() => new Date().getFullYear());
+  const [selectedQuarter, setSelectedQuarter] = useState(() => Math.floor(new Date().getMonth() / 3) + 1);
+  const [selectedMonth, setSelectedMonth] = useState(() => new Date().getMonth());
   const [lastUpdated, setLastUpdated] = useState(null);
   const [toastMessage, setToastMessage] = useState('');
 
@@ -138,11 +143,12 @@ export const AdminFinancePage = () => {
 
   const loadFinance = async (silent = false) => {
     if (!silent) setLoading(true);
-    const [finRes, firmsRes, advsRes, ledgerRes] = await Promise.allSettled([
+    const [finRes, firmsRes, advsRes, ledgerRes, wdRes] = await Promise.allSettled([
       adminApi.getFinanceOverview(),
       adminApi.getFirms(),
       adminApi.getAdvocates(),
       adminApi.getCompanyLedger(),
+      adminApi.getWithdrawals(),
     ]);
     if (finRes.status === 'fulfilled' && finRes.value?.success) {
       setFinanceData(finRes.value.data);
@@ -161,6 +167,9 @@ export const AdminFinancePage = () => {
     }
     if (ledgerRes.status === 'fulfilled' && Array.isArray(ledgerRes.value?.data)) {
       setCompanyLedger(ledgerRes.value.data);
+    }
+    if (wdRes.status === 'fulfilled' && Array.isArray(wdRes.value?.data)) {
+      setWithdrawals(wdRes.value.data);
     }
     setLastUpdated(new Date());
     if (!silent) setLoading(false);
@@ -325,6 +334,82 @@ export const AdminFinancePage = () => {
 
   const overallSummary = summarizeFinance(appointments);
 
+  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const quarterLabels = ['Q1 (Jan–Mar)', 'Q2 (Apr–Jun)', 'Q3 (Jul–Sep)', 'Q4 (Oct–Dec)'];
+
+  const getItemDate = (item) => {
+    const raw = item?.requestedAt || item?.scheduledDate || item?.createdAt;
+    const d = raw ? new Date(raw) : null;
+    return d && !Number.isNaN(d.getTime()) ? d : null;
+  };
+
+  const yearSet = new Set([new Date().getFullYear()]);
+  appointments.forEach((a) => {
+    const d = getItemDate(a);
+    if (d) yearSet.add(d.getFullYear());
+  });
+  withdrawals.forEach((w) => {
+    const d = getItemDate(w);
+    if (d) yearSet.add(d.getFullYear());
+  });
+  const availableYears = Array.from(yearSet).sort((a, b) => b - a);
+
+  const matchesSelectedPeriod = (item, mode = periodMode, yr = selectedYear, q = selectedQuarter, mo = selectedMonth) => {
+    if (mode === 'ALL') return true;
+    const d = getItemDate(item);
+    if (!d) return false;
+    if (d.getFullYear() !== Number(yr)) return false;
+    if (mode === 'YEARLY') return true;
+    if (mode === 'QUARTERLY') return Math.floor(d.getMonth() / 3) + 1 === Number(q);
+    if (mode === 'MONTHLY') return d.getMonth() === Number(mo);
+    return true;
+  };
+
+  const isWithdrawalPaid = (w) => w.status === 'SUCCESS' || w.status === 'COMPLETED';
+
+  const periodAppointments = appointments.filter((a) => matchesSelectedPeriod(a));
+  const periodSummary = summarizeFinance(periodAppointments);
+  const periodWithdrawalsPaid = withdrawals
+    .filter((w) => isWithdrawalPaid(w) && matchesSelectedPeriod(w))
+    .reduce((sum, w) => sum + (Number(w.amount) || 0), 0);
+
+  const periodLabel =
+    periodMode === 'ALL'
+      ? 'All Time'
+      : periodMode === 'YEARLY'
+      ? `Year ${selectedYear}`
+      : periodMode === 'QUARTERLY'
+      ? `${quarterLabels[selectedQuarter - 1]} ${selectedYear}`
+      : `${monthNames[selectedMonth]} ${selectedYear}`;
+
+  const periodBreakdownRows = (() => {
+    if (periodMode === 'QUARTERLY') {
+      return [1, 2, 3, 4].map((q) => {
+        const appts = appointments.filter((a) => matchesSelectedPeriod(a, 'QUARTERLY', selectedYear, q, selectedMonth));
+        const wd = withdrawals
+          .filter((w) => isWithdrawalPaid(w) && matchesSelectedPeriod(w, 'QUARTERLY', selectedYear, q, selectedMonth))
+          .reduce((s, w) => s + (Number(w.amount) || 0), 0);
+        return { key: `Q${q}`, label: `${quarterLabels[q - 1]} ${selectedYear}`, summary: summarizeFinance(appts), withdrawalsPaid: wd };
+      });
+    }
+    if (periodMode === 'MONTHLY') {
+      return monthNames.map((mName, idx) => {
+        const appts = appointments.filter((a) => matchesSelectedPeriod(a, 'MONTHLY', selectedYear, selectedQuarter, idx));
+        const wd = withdrawals
+          .filter((w) => isWithdrawalPaid(w) && matchesSelectedPeriod(w, 'MONTHLY', selectedYear, selectedQuarter, idx))
+          .reduce((s, w) => s + (Number(w.amount) || 0), 0);
+        return { key: mName, label: `${mName} ${selectedYear}`, summary: summarizeFinance(appts), withdrawalsPaid: wd };
+      });
+    }
+    return availableYears.map((yr) => {
+      const appts = appointments.filter((a) => matchesSelectedPeriod(a, 'YEARLY', yr, selectedQuarter, selectedMonth));
+      const wd = withdrawals
+        .filter((w) => isWithdrawalPaid(w) && matchesSelectedPeriod(w, 'YEARLY', yr, selectedQuarter, selectedMonth))
+        .reduce((s, w) => s + (Number(w.amount) || 0), 0);
+      return { key: String(yr), label: `Year ${yr}`, summary: summarizeFinance(appts), withdrawalsPaid: wd };
+    });
+  })();
+
   const firmAppts = appointments.filter((a) => selectedFirmId && a.firmPublicId === selectedFirmId);
   const firmSummary = summarizeFinance(firmAppts);
 
@@ -431,20 +516,90 @@ export const AdminFinancePage = () => {
           ====================================================================== */}
       {activeTab === 'OVERVIEW' && (
         <div className="space-y-4">
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          {/* Period Filter Bar (All Time / Yearly / Quarterly / Monthly) */}
+          <div className="p-3 rounded-xl bg-[#221C1A] border border-stone-800 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[
+                { id: 'ALL', label: 'All Time' },
+                { id: 'YEARLY', label: 'Yearly' },
+                { id: 'QUARTERLY', label: 'Quarterly' },
+                { id: 'MONTHLY', label: 'Monthly' },
+              ].map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setPeriodMode(m.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-mono font-medium transition cursor-pointer ${
+                    periodMode === m.id
+                      ? 'bg-amber-600 text-stone-950 font-bold'
+                      : 'bg-stone-900 text-stone-300 hover:bg-stone-800 border border-stone-700'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              {periodMode !== 'ALL' && (
+                <select
+                  value={selectedYear}
+                  onChange={(e) => setSelectedYear(Number(e.target.value))}
+                  className="bg-stone-900 border border-stone-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-stone-200 focus:outline-none focus:border-amber-500"
+                >
+                  {availableYears.map((yr) => (
+                    <option key={yr} value={yr}>
+                      {yr}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {periodMode === 'QUARTERLY' && (
+                <select
+                  value={selectedQuarter}
+                  onChange={(e) => setSelectedQuarter(Number(e.target.value))}
+                  className="bg-stone-900 border border-stone-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-stone-200 focus:outline-none focus:border-amber-500"
+                >
+                  {quarterLabels.map((qLabel, idx) => (
+                    <option key={qLabel} value={idx + 1}>
+                      {qLabel}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {periodMode === 'MONTHLY' && (
+                <select
+                  value={selectedMonth}
+                  onChange={(e) => setSelectedMonth(Number(e.target.value))}
+                  className="bg-stone-900 border border-stone-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-stone-200 focus:outline-none focus:border-amber-500"
+                >
+                  {monthNames.map((mName, idx) => (
+                    <option key={mName} value={idx}>
+                      {mName}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <span className="text-[10px] font-mono px-2.5 py-1 rounded-full bg-stone-900 border border-stone-700 text-amber-300">
+                Showing: {periodLabel}
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
             <div className="p-3 rounded-xl bg-[#221C1A] border border-stone-800">
               <span className="text-[10px] font-mono uppercase text-stone-400">Gross Charged</span>
               <p className="text-lg font-serif font-bold text-sky-400 mt-0.5">
-                ₹{formatINR(overallSummary.totalCharged)}
+                ₹{formatINR(periodSummary.totalCharged)}
               </p>
               <p className="text-[10px] text-stone-500 font-mono mt-0.5">
-                {overallSummary.paidCount} paid bookings
+                {periodSummary.paidCount} paid bookings
               </p>
             </div>
             <div className="p-3 rounded-xl bg-[#221C1A] border border-stone-800">
               <span className="text-[10px] font-mono uppercase text-stone-400">Net Revenue</span>
               <p className="text-lg font-serif font-bold text-emerald-400 mt-0.5">
-                ₹{formatINR(overallSummary.netRevenue)}
+                ₹{formatINR(periodSummary.netRevenue)}
               </p>
               <p className="text-[10px] text-stone-500 font-mono mt-0.5">
                 Charged minus refunds
@@ -453,28 +608,37 @@ export const AdminFinancePage = () => {
             <div className="p-3 rounded-xl bg-[#221C1A] border border-stone-800">
               <span className="text-[10px] font-mono uppercase text-stone-400">Lawyer Earned</span>
               <p className="text-lg font-serif font-bold text-amber-400 mt-0.5">
-                ₹{formatINR(overallSummary.grossLawyerRevenue)}
+                ₹{formatINR(periodSummary.grossLawyerRevenue)}
               </p>
               <p className="text-[10px] text-stone-500 font-mono mt-0.5">
-                Settled ₹{formatINR(overallSummary.netLawyerEarn)} + Escrow ₹{formatINR(overallSummary.inEscrowLawyer)}
+                Settled ₹{formatINR(periodSummary.netLawyerEarn)} + Escrow ₹{formatINR(periodSummary.inEscrowLawyer)}
               </p>
             </div>
             <div className="p-3 rounded-xl bg-[#221C1A] border border-stone-800">
               <span className="text-[10px] font-mono uppercase text-stone-400">Platform (Fee + GST)</span>
               <p className="text-lg font-serif font-bold text-rose-300 mt-0.5">
-                ₹{formatINR(overallSummary.platformTotal)}
+                ₹{formatINR(periodSummary.platformTotal)}
               </p>
               <p className="text-[10px] text-stone-500 font-mono mt-0.5">
-                Fee ₹{formatINR(overallSummary.platformFeeTotal)} + GST ₹{formatINR(overallSummary.platformGstTotal)}
+                Fee ₹{formatINR(periodSummary.platformFeeTotal)} + GST ₹{formatINR(periodSummary.platformGstTotal)}
               </p>
             </div>
             <div className="p-3 rounded-xl bg-[#221C1A] border border-stone-800">
               <span className="text-[10px] font-mono uppercase text-stone-400">Total Refunded</span>
               <p className="text-lg font-serif font-bold text-pink-400 mt-0.5">
-                ₹{formatINR(overallSummary.totalRefunded)}
+                ₹{formatINR(periodSummary.totalRefunded)}
               </p>
               <p className="text-[10px] text-stone-500 font-mono mt-0.5">
-                {refunds.length} refund records
+                Deducted from Gross
+              </p>
+            </div>
+            <div className="p-3 rounded-xl bg-[#221C1A] border border-stone-800">
+              <span className="text-[10px] font-mono uppercase text-stone-400">Withdrawals Paid</span>
+              <p className="text-lg font-serif font-bold text-purple-300 mt-0.5">
+                ₹{formatINR(periodWithdrawalsPaid)}
+              </p>
+              <p className="text-[10px] text-stone-500 font-mono mt-0.5">
+                Approved payouts
               </p>
             </div>
           </div>
@@ -483,14 +647,14 @@ export const AdminFinancePage = () => {
             <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-stone-800">
               <div>
                 <h3 className="font-serif font-bold text-sm text-cream-100">
-                  3D Revenue &amp; Refund Distribution Overview
+                  3D Revenue, Refund &amp; Payout Overview ({periodLabel})
                 </h3>
                 <p className="text-[11px] text-stone-400">
-                  Live totals from database: Gross Charged, Net Revenue, Lawyer Earned, Platform (Fee + GST), and Refunds.
+                  Live totals after deducting refunds: Gross Charged, Net Revenue, Lawyer Earned, Platform (Fee + GST), Refunds, and Withdrawals Paid.
                 </p>
               </div>
               <span className="text-[10px] font-mono text-stone-400">
-                {overallSummary.totalCount} total bookings • {companyLedger.length} ledger entries
+                {periodSummary.totalCount} bookings in period • {companyLedger.length} ledger entries
               </span>
             </div>
 
@@ -498,8 +662,8 @@ export const AdminFinancePage = () => {
               bars={[
                 {
                   label: 'Gross Charged',
-                  sublabel: `${overallSummary.paidCount} paid`,
-                  value: overallSummary.totalCharged,
+                  sublabel: `${periodSummary.paidCount} paid`,
+                  value: periodSummary.totalCharged,
                   frontColor: '#3b82f6',
                   topColor: '#60a5fa',
                   sideColor: '#2563eb',
@@ -507,7 +671,7 @@ export const AdminFinancePage = () => {
                 {
                   label: 'Net Revenue',
                   sublabel: 'After refunds',
-                  value: overallSummary.netRevenue,
+                  value: periodSummary.netRevenue,
                   frontColor: '#10b981',
                   topColor: '#34d399',
                   sideColor: '#059669',
@@ -515,29 +679,87 @@ export const AdminFinancePage = () => {
                 {
                   label: 'Lawyer Earned',
                   sublabel: 'Settled + Escrow',
-                  value: overallSummary.grossLawyerRevenue,
+                  value: periodSummary.grossLawyerRevenue,
                   frontColor: '#f59e0b',
                   topColor: '#fbbf24',
                   sideColor: '#d97706',
                 },
                 {
-                  label: 'Platform Fee+GST',
-                  sublabel: 'Fee + 18% GST',
-                  value: overallSummary.platformTotal,
+                  label: 'Platform Net',
+                  sublabel: 'Fee + GST',
+                  value: periodSummary.platformTotal,
                   frontColor: '#941B2B',
                   topColor: '#c83246',
                   sideColor: '#69121e',
                 },
                 {
-                  label: 'Total Refunded',
+                  label: 'Refunded',
                   sublabel: 'Client refunds',
-                  value: overallSummary.totalRefunded,
+                  value: periodSummary.totalRefunded,
                   frontColor: '#ec4899',
                   topColor: '#f472b6',
                   sideColor: '#db2777',
                 },
+                {
+                  label: 'Withdrawals',
+                  sublabel: 'Paid payouts',
+                  value: periodWithdrawalsPaid,
+                  frontColor: '#8b5cf6',
+                  topColor: '#a78bfa',
+                  sideColor: '#7c3aed',
+                },
               ]}
             />
+          </div>
+
+          {/* Yearly / Quarterly / Monthly Breakdown Table */}
+          <div className="p-4 rounded-2xl bg-[#221C1A] border border-stone-800 space-y-3">
+            <div className="flex items-center justify-between pb-2 border-b border-stone-800">
+              <h3 className="font-serif font-bold text-sm text-cream-100">
+                {periodMode === 'QUARTERLY'
+                  ? `Quarterly Breakdown (${selectedYear})`
+                  : periodMode === 'MONTHLY'
+                  ? `Monthly Breakdown (${selectedYear})`
+                  : 'Yearly Financial Breakdown'}
+              </h3>
+              <span className="text-[10px] font-mono text-stone-400">
+                Platform Net = Platform Fee + GST (after full refunds)
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-stone-800 text-[10px] font-mono uppercase text-stone-400 bg-stone-950/60">
+                    <th className="py-2 px-3">Period</th>
+                    <th className="py-2 px-3">Paid</th>
+                    <th className="py-2 px-3">Gross Charged</th>
+                    <th className="py-2 px-3">Refunded</th>
+                    <th className="py-2 px-3">Net Revenue</th>
+                    <th className="py-2 px-3">Lawyer Earned</th>
+                    <th className="py-2 px-3">Platform Fee</th>
+                    <th className="py-2 px-3">GST</th>
+                    <th className="py-2 px-3">Platform Net</th>
+                    <th className="py-2 px-3">Withdrawals Paid</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-stone-800/80 font-mono text-[11px]">
+                  {periodBreakdownRows.map((row) => (
+                    <tr key={row.key} className="hover:bg-stone-800/40 transition">
+                      <td className="py-2 px-3 font-sans font-semibold text-cream-100">{row.label}</td>
+                      <td className="py-2 px-3 text-stone-300">{row.summary.paidCount}</td>
+                      <td className="py-2 px-3 text-sky-400">₹{formatINR(row.summary.totalCharged)}</td>
+                      <td className="py-2 px-3 text-pink-400">₹{formatINR(row.summary.totalRefunded)}</td>
+                      <td className="py-2 px-3 text-emerald-400 font-bold">₹{formatINR(row.summary.netRevenue)}</td>
+                      <td className="py-2 px-3 text-amber-400">₹{formatINR(row.summary.grossLawyerRevenue)}</td>
+                      <td className="py-2 px-3 text-stone-300">₹{formatINR(row.summary.platformFeeTotal)}</td>
+                      <td className="py-2 px-3 text-stone-300">₹{formatINR(row.summary.platformGstTotal)}</td>
+                      <td className="py-2 px-3 text-rose-300 font-bold">₹{formatINR(row.summary.platformTotal)}</td>
+                      <td className="py-2 px-3 text-purple-300">₹{formatINR(row.withdrawalsPaid)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}
