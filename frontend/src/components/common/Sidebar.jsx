@@ -209,8 +209,19 @@ export const Sidebar = ({ mobileOpen = false, onCloseMobile = () => {} }) => {
                 : 'View Profile & Settings'
             }
           >
-            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[var(--bg-primary)] text-white flex items-center justify-center font-serif font-bold text-xs shadow-xs shrink-0">
-              {user?.username?.[0]?.toUpperCase() || 'U'}
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[var(--bg-primary)] text-white flex items-center justify-center font-serif font-bold text-xs shadow-xs shrink-0 overflow-hidden">
+              {user?.profileImageUrl ? (
+                <img
+                  src={user.profileImageUrl}
+                  alt={user?.fullName || user?.username || 'Profile'}
+                  className="w-full h-full object-cover"
+                  onError={(e) => {
+                    e.currentTarget.style.display = 'none';
+                  }}
+                />
+              ) : (
+                user?.username?.[0]?.toUpperCase() || 'U'
+              )}
             </div>
             {!isCollapsed && (
               <>

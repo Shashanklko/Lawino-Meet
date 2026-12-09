@@ -31,8 +31,10 @@ import { LevelBadge } from './LevelBadge';
 import { Level2ChangeModal } from './Level2ChangeModal';
 import { ProfileChangeHistory } from './ProfileChangeHistory';
 import { userApi } from '../../api/userApi';
+import { useAuth } from '../../context/AuthContext';
 
 export const AdvocateProfileModule = ({ user, onSaveToast }) => {
+  const { updateUser } = useAuth();
   const [activeTab, setActiveTab] = useState('personal');
   const [profileImageUrl, setProfileImageUrl] = useState(user?.profileImageUrl || null);
   const [imageLoadFailed, setImageLoadFailed] = useState(false);
@@ -50,6 +52,7 @@ export const AdvocateProfileModule = ({ user, onSaveToast }) => {
       if (newUrl) {
         setProfileImageUrl(newUrl);
         setImageLoadFailed(false);
+        updateUser({ profileImageUrl: newUrl });
         onSaveToast('Profile photograph uploaded successfully.');
       }
     } catch (err) {
@@ -143,6 +146,9 @@ export const AdvocateProfileModule = ({ user, onSaveToast }) => {
       }
       setProfile(data);
       setProfileImageUrl(data.profileImageUrl || null);
+      if (data.profileImageUrl) {
+        updateUser({ profileImageUrl: data.profileImageUrl });
+      }
       setImageLoadFailed(false);
       setLegalName(data.fullName || user?.username || '');
       setDisplayName(data.fullName ? `Adv. ${data.fullName}` : user?.username || '');

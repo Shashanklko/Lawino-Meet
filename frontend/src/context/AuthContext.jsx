@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { authApi } from '../api/authApi';
+import { userApi } from '../api/userApi';
 
 const AuthContext = createContext(null);
 
@@ -81,8 +82,24 @@ export const AuthProvider = ({ children }) => {
         try {
           const res = await authApi.getMe();
           if (res.success && res.data) {
-            setUser(res.data);
-            localStorage.setItem('lawino_user', JSON.stringify(res.data));
+            let hydratedUser = res.data;
+            if (hydratedUser.role === 'LAWYER' || hydratedUser.role === 'ADVOCATE') {
+              try {
+                const profileRes = await userApi.getLawyerMe();
+                const profile = profileRes?.data;
+                if (profile) {
+                  hydratedUser = {
+                    ...hydratedUser,
+                    fullName: hydratedUser.fullName || profile.fullName,
+                    profileImageUrl: profile.profileImageUrl || hydratedUser.profileImageUrl || null,
+                  };
+                }
+              } catch {
+                // Keep auth user if profile service is temporarily unavailable
+              }
+            }
+            setUser(hydratedUser);
+            localStorage.setItem('lawino_user', JSON.stringify(hydratedUser));
             if (!sessionStartedAt) {
               localStorage.setItem('lawino_session_started_at', Date.now().toString());
             }
@@ -127,9 +144,25 @@ export const AuthProvider = ({ children }) => {
     try {
       const res = await authApi.login(credentials);
       if (res.success && res.data) {
-        const { accessToken, refreshToken, user: userData } = res.data;
+        const { accessToken, refreshToken, user: rawUserData } = res.data;
+        let userData = rawUserData;
         localStorage.setItem('lawino_token', accessToken);
         localStorage.setItem('lawino_refresh_token', refreshToken);
+        if (userData?.role === 'LAWYER' || userData?.role === 'ADVOCATE') {
+          try {
+            const profileRes = await userApi.getLawyerMe();
+            const profile = profileRes?.data;
+            if (profile) {
+              userData = {
+                ...userData,
+                fullName: userData.fullName || profile.fullName,
+                profileImageUrl: profile.profileImageUrl || userData.profileImageUrl || null,
+              };
+            }
+          } catch {
+            // Keep auth user if profile fetch fails
+          }
+        }
         localStorage.setItem('lawino_user', JSON.stringify(userData));
         localStorage.setItem('lawino_session_started_at', Date.now().toString());
         setToken(accessToken);
@@ -150,9 +183,25 @@ export const AuthProvider = ({ children }) => {
     try {
       const res = await authApi.register(data);
       if (res.success && res.data) {
-        const { accessToken, refreshToken, user: userData } = res.data;
+        const { accessToken, refreshToken, user: rawUserData } = res.data;
+        let userData = rawUserData;
         localStorage.setItem('lawino_token', accessToken);
         localStorage.setItem('lawino_refresh_token', refreshToken);
+        if (userData?.role === 'LAWYER' || userData?.role === 'ADVOCATE') {
+          try {
+            const profileRes = await userApi.getLawyerMe();
+            const profile = profileRes?.data;
+            if (profile) {
+              userData = {
+                ...userData,
+                fullName: userData.fullName || profile.fullName,
+                profileImageUrl: profile.profileImageUrl || userData.profileImageUrl || null,
+              };
+            }
+          } catch {
+            // Keep auth user if profile fetch fails
+          }
+        }
         localStorage.setItem('lawino_user', JSON.stringify(userData));
         localStorage.setItem('lawino_session_started_at', Date.now().toString());
         setToken(accessToken);
@@ -186,6 +235,15 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  const updateUser = (patch) => {
+    setUser((prev) => {
+      if (!prev) return prev;
+      const next = { ...prev, ...patch };
+      localStorage.setItem('lawino_user', JSON.stringify(next));
+      return next;
+    });
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -196,6 +254,7 @@ export const AuthProvider = ({ children }) => {
         login,
         register,
         logout,
+        updateUser,
       }}
     >
       {children}

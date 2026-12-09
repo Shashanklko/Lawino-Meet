@@ -32,6 +32,7 @@ public class LawyerProfileDto {
     private String city;
     private String state;
     private String country;
+    private String chamberAddress;
     private boolean messagingEnabled;
     private VerificationStatus verificationStatus;
     private ProfileStatus publicProfileStatus;
@@ -64,6 +65,7 @@ public class LawyerProfileDto {
                 .city(entity.getCity())
                 .state(entity.getState())
                 .country(entity.getCountry())
+                .chamberAddress(entity.getChamberAddress())
                 .messagingEnabled(entity.isMessagingEnabled())
                 .verificationStatus(entity.getVerificationStatus())
                 .publicProfileStatus(entity.getPublicProfileStatus())

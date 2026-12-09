@@ -182,7 +182,7 @@ public class AppointmentService {
         String chamberAddr = null;
         String directions = null;
         if (consultType == ConsultationType.IN_PERSON) {
-            chamberAddr = "Advocate Chambers, High Court Complex, New Delhi - 110001";
+            chamberAddr = resolveLawyerChamberAddress(lawyerPublicId);
             directions = "Report to Chamber Reception 10 minutes prior with appointment reference and photo ID proof.";
         }
 
@@ -478,7 +478,7 @@ public class AppointmentService {
             appointment.setMeetingRoomPublicId(null); // Strictly no video room
             appointment.setChatConversationPublicId("chat-" + appointment.getPublicId());
             if (appointment.getChamberAddress() == null || appointment.getChamberAddress().isBlank()) {
-                appointment.setChamberAddress("Advocate Chambers, High Court Complex, New Delhi - 110001");
+                appointment.setChamberAddress(resolveLawyerChamberAddress(appointment.getLawyerUserPublicId()));
                 appointment.setDirectionsInstructions("Report to Chamber Reception 10 minutes prior with appointment reference and photo ID proof.");
             }
         }
@@ -1174,6 +1174,17 @@ public class AppointmentService {
             log.warn("Could not fetch lawyer profile from user-service for identifier '{}': {}", lawyerIdentifier, e.getMessage());
         }
         return null;
+    }
+
+    private String resolveLawyerChamberAddress(String lawyerIdentifier) {
+        Map<String, Object> profile = fetchLawyerProfile(lawyerIdentifier);
+        if (profile != null) {
+            Object addr = profile.get("chamberAddress");
+            if (addr instanceof String str && !str.isBlank()) {
+                return str.trim();
+            }
+        }
+        return "Advocate Chambers, High Court Complex, New Delhi - 110001";
     }
 
     private void validateLawyerWorkingSchedule(Map<String, Object> lawyerData, Instant start, Instant end) {

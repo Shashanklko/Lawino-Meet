@@ -68,6 +68,7 @@ export const LawyerSlotsPage = () => {
   const [breakEndTime, setBreakEndTime] = useState('14:00');
   const [timeZone, setTimeZone] = useState('Asia/Kolkata');
   const [availabilityStatus, setAvailabilityStatus] = useState('AVAILABLE'); // 'AVAILABLE' | 'BUSY' | 'ON_LEAVE'
+  const [chamberAddress, setChamberAddress] = useState('');
 
   // Appointments Ledger State
   const [appointments, setAppointments] = useState([]);
@@ -93,6 +94,7 @@ export const LawyerSlotsPage = () => {
         }
         if (p.timeZone) setTimeZone(p.timeZone);
         if (p.availabilityStatus) setAvailabilityStatus(p.availabilityStatus);
+        if (p.chamberAddress) setChamberAddress(p.chamberAddress);
       }
     } catch (err) {
       console.warn('Could not load lawyer availability profile:', err);
@@ -192,6 +194,7 @@ export const LawyerSlotsPage = () => {
         breakEndTime: hasBreakTime ? breakEndTime : '',
         timeZone,
         availabilityStatus,
+        chamberAddress: chamberAddress.trim(),
       };
 
       const res = await userApi.updateLawyerProfile(payload);
@@ -285,8 +288,9 @@ export const LawyerSlotsPage = () => {
       )}
 
       {/* Summary Metric Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <MetricCard
+          compact
           label="Active Working Days"
           value={activeDaysLabel}
           subtext={`${activeDaysCount} days enabled on calendar`}
@@ -295,6 +299,7 @@ export const LawyerSlotsPage = () => {
           badgeType="accent"
         />
         <MetricCard
+          compact
           label="Practice Hours"
           value={`${workingHoursStart} – ${workingHoursEnd}`}
           subtext="Daily consultation window"
@@ -303,6 +308,7 @@ export const LawyerSlotsPage = () => {
           badgeType="neutral"
         />
         <MetricCard
+          compact
           label="Chamber Recess"
           value={hasBreakTime ? `${breakStartTime} – ${breakEndTime}` : 'No Recess'}
           subtext={hasBreakTime ? 'Recess protected from booking' : 'Continuous consultations'}
@@ -311,6 +317,7 @@ export const LawyerSlotsPage = () => {
           badgeType={hasBreakTime ? 'neutral' : 'warning'}
         />
         <MetricCard
+          compact
           label="Chamber Status"
           value={
             availabilityStatus === 'AVAILABLE'
@@ -549,7 +556,24 @@ export const LawyerSlotsPage = () => {
               </p>
             </div>
 
-            {/* 5. Time Zone */}
+            {/* 5. Chamber / Office Address for Offline Appointments */}
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold text-stone-800 uppercase tracking-wider">
+                Chamber / Office Address (Offline Appointments)
+              </label>
+              <textarea
+                rows={2}
+                value={chamberAddress}
+                onChange={(e) => setChamberAddress(e.target.value)}
+                placeholder="e.g. Chamber No. 402, Lawyers Chambers Block II, High Court Complex, New Delhi - 110001"
+                className="w-full p-2.5 rounded-xl border border-stone-300 text-xs text-stone-800 bg-white focus:outline-none focus:ring-1 focus:ring-[var(--bg-primary)]"
+              />
+              <p className="text-[11px] text-stone-500">
+                Shared with clients for confirmed in-person / offline consultations after retainer payment.
+              </p>
+            </div>
+
+            {/* 6. Time Zone */}
             <div className="space-y-1.5">
               <label className="block text-xs font-bold text-stone-800 uppercase tracking-wider">
                 Practice Time Zone

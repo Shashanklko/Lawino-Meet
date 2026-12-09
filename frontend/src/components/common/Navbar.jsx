@@ -272,8 +272,19 @@ export const Navbar = () => {
                     }}
                     className="flex items-center space-x-2 p-1 rounded-full hover:bg-stone-200/40 transition cursor-pointer"
                   >
-                    <div className="w-8 h-8 rounded-full bg-[#831826] text-white flex items-center justify-center text-xs font-serif font-bold shadow-xs">
-                      {user?.username?.[0]?.toUpperCase() || 'U'}
+                    <div className="w-8 h-8 rounded-full bg-[#831826] text-white flex items-center justify-center text-xs font-serif font-bold shadow-xs overflow-hidden shrink-0">
+                      {user?.profileImageUrl ? (
+                        <img
+                          src={user.profileImageUrl}
+                          alt={user?.fullName || user?.username || 'Profile'}
+                          className="w-full h-full object-cover"
+                          onError={(e) => {
+                            e.currentTarget.style.display = 'none';
+                          }}
+                        />
+                      ) : (
+                        user?.username?.[0]?.toUpperCase() || 'U'
+                      )}
                     </div>
                     <ChevronDown className="w-3.5 h-3.5 text-stone-500" />
                   </button>

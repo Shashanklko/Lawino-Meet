@@ -83,6 +83,7 @@ public class LawyerService {
         if (request.getBreakEndTime() != null) profile.setBreakEndTime(request.getBreakEndTime().trim());
         if (request.getTimeZone() != null) profile.setTimeZone(request.getTimeZone().trim());
         if (request.getAvailabilityStatus() != null) profile.setAvailabilityStatus(request.getAvailabilityStatus().trim());
+        if (request.getChamberAddress() != null) profile.setChamberAddress(request.getChamberAddress().trim());
 
         if (request.getSpecializationIds() != null) {
             Set<LegalSpecialization> specs = new HashSet<>(specializationRepository.findAllById(request.getSpecializationIds()));

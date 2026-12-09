@@ -43,6 +43,9 @@ public class UpdateLawyerProfileRequest {
     @Size(max = 100, message = "Country must not exceed 100 characters")
     private String country;
 
+    @Size(max = 500, message = "Chamber address must not exceed 500 characters")
+    private String chamberAddress;
+
     private Boolean messagingEnabled;
 
     private ProfileStatus publicProfileStatus;

@@ -75,6 +75,9 @@ public class LawyerProfile {
     @Builder.Default
     private String country = "India";
 
+    @Column(name = "chamber_address", length = 500)
+    private String chamberAddress;
+
     @Column(name = "messaging_enabled", nullable = false)
     @Builder.Default
     private boolean messagingEnabled = true;
