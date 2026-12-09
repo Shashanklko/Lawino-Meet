@@ -1,9 +1,11 @@
 package com.lawinomeet.user.controller;
 
+import com.lawinomeet.user.dto.AdminWithdrawalDto;
 import com.lawinomeet.user.dto.ApiResponse;
 import com.lawinomeet.user.dto.AuditLogDto;
 import com.lawinomeet.user.dto.LawFirmDto;
 import com.lawinomeet.user.dto.LawyerProfileDto;
+import com.lawinomeet.user.dto.WithdrawalDecisionRequest;
 import com.lawinomeet.user.entity.*;
 import com.lawinomeet.user.repository.AuditLogRepository;
 import com.lawinomeet.user.repository.ClientProfileRepository;
@@ -12,6 +14,7 @@ import com.lawinomeet.user.repository.LawyerProfileRepository;
 import com.lawinomeet.user.security.UserPrincipal;
 import com.lawinomeet.user.service.FirmService;
 import com.lawinomeet.user.service.LawyerService;
+import com.lawinomeet.user.service.WalletService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -40,6 +43,7 @@ public class AdminManagementController {
     private final AuditLogRepository auditLogRepository;
     private final LawyerService lawyerService;
     private final FirmService firmService;
+    private final WalletService walletService;
 
     /**
      * Platform Overview Stats
@@ -58,9 +62,6 @@ public class AdminManagementController {
         stats.put("totalFirms", totalFirms);
         stats.put("totalClients", totalClients);
         stats.put("pendingVerifications", pendingVerifications);
-        stats.put("platformCommissionRate", "10%");
-        stats.put("status", "ACTIVE_ENCRYPTED");
-
         return ResponseEntity.ok(ApiResponse.ok(stats));
     }
 
@@ -263,6 +264,33 @@ public class AdminManagementController {
         response.put("auditRecorded", true);
 
         return ResponseEntity.ok(ApiResponse.ok("Client account status updated", response));
+    }
+
+    /**
+     * Withdrawal Requests Queue & Manual Payout Approval
+     */
+    @GetMapping("/withdrawals")
+    public ResponseEntity<ApiResponse<List<AdminWithdrawalDto>>> getWithdrawals(
+            @RequestParam(required = false, defaultValue = "ALL") String status) {
+        return ResponseEntity.ok(ApiResponse.ok(walletService.getAdminWithdrawals(status)));
+    }
+
+    @PatchMapping("/withdrawals/{publicId}")
+    public ResponseEntity<ApiResponse<AdminWithdrawalDto>> decideWithdrawal(
+            @AuthenticationPrincipal UserPrincipal admin,
+            @PathVariable String publicId,
+            @RequestBody WithdrawalDecisionRequest request) {
+        AdminWithdrawalDto updated = walletService.processWithdrawalDecision(publicId, request);
+        saveAuditRecord(
+                admin,
+                updated.getStatus() == TransactionStatus.SUCCESS ? "WITHDRAWAL_APPROVED" : "WITHDRAWAL_REJECTED",
+                "WALLET_TRANSACTION",
+                publicId,
+                "PENDING",
+                updated.getStatus().name(),
+                request != null ? request.getNotes() : null
+        );
+        return ResponseEntity.ok(ApiResponse.ok("Withdrawal status updated", updated));
     }
 
     /**

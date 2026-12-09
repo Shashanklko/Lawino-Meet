@@ -73,6 +73,7 @@ export const CrmHeader = ({ onOpenMobileMenu }) => {
     if (path.includes('/firm/finance')) return 'nav.finance';
     if (path === '/firm') return 'nav.overview';
 
+    if (path.startsWith('/admin/appointments')) return 'nav.appointments';
     if (path.startsWith('/admin')) return 'nav.overview';
 
     if (path.includes('/messages')) return 'nav.messages';

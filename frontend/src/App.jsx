@@ -25,6 +25,8 @@ import { ProfileSettingsPage } from './pages/ProfileSettingsPage';
 import { MessagesPage } from './pages/MessagesPage';
 import { FundsBillingPage } from './pages/FundsBillingPage';
 import { HelpSupportPage } from './pages/HelpSupportPage';
+import { PlatformAdminAppointmentsPage } from './pages/PlatformAdminAppointmentsPage';
+import { PlatformAdminWithdrawalsPage } from './pages/PlatformAdminWithdrawalsPage';
 import { LanguageProvider } from './context/LanguageContext';
 
 function App() {
@@ -107,6 +109,13 @@ function App() {
                     <Route path="/dashboard/firm/matters" element={<Navigate to="/firm/appointments" replace />} />
                     <Route path="/dashboard/firm/appointments" element={<Navigate to="/firm/appointments" replace />} />
                     <Route path="/dashboard/firm/funds" element={<Navigate to="/firm/finance" replace />} />
+                  </Route>
+
+                  {/* Platform Admin appointment oversight */}
+                  <Route element={<ProtectedRoute allowedRoles={['PLATFORM_ADMIN']} />}>
+                    <Route path="/admin" element={<Navigate to="/admin/appointments" replace />} />
+                    <Route path="/admin/appointments" element={<PlatformAdminAppointmentsPage />} />
+                    <Route path="/admin/withdrawals" element={<PlatformAdminWithdrawalsPage />} />
                   </Route>
 
                   {/* Full-screen 1:1 Consultation Meeting Route */}

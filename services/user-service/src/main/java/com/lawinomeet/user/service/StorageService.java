@@ -12,6 +12,9 @@ import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.core.ResponseInputStream;
 
 import java.io.File;
 import java.io.IOException;
@@ -41,6 +44,14 @@ public class StorageService {
     private String localStorageDir;
 
     public String storeProfilePhoto(MultipartFile file, String userPublicId) {
+        return storeProfilePhoto(file, userPublicId, false);
+    }
+
+    public String storeLawyerProfilePhoto(MultipartFile file, String userPublicId) {
+        return storeProfilePhoto(file, userPublicId, true);
+    }
+
+    private String storeProfilePhoto(MultipartFile file, String userPublicId, boolean lawyerPhoto) {
         if (file == null || file.isEmpty()) {
             throw new IllegalArgumentException("Cannot upload empty file");
         }
@@ -59,14 +70,48 @@ public class StorageService {
         // Try S3 first (supporting both explicit credentials and EC2 IAM role / default credential provider chain)
         if (isS3Configured()) {
             try {
-                return uploadToS3(file, s3Key);
+                uploadToS3(file, s3Key);
+                return lawyerPhoto ? lawyerPhotoUrl(userPublicId, uniqueFileName)
+                        : String.format("https://%s.s3.%s.amazonaws.com/%s", bucketName, region, s3Key);
             } catch (Exception e) {
                 log.warn("S3 upload failed, falling back to local storage: {}", e.getMessage());
             }
         }
 
         // Local storage fallback
-        return uploadToLocalStorage(file, "profiles/" + userPublicId, uniqueFileName);
+        uploadToLocalStorage(file, "profiles/" + userPublicId, uniqueFileName);
+        return lawyerPhoto ? lawyerPhotoUrl(userPublicId, uniqueFileName)
+                : "/api/users/files/profiles/" + userPublicId + "/" + uniqueFileName;
+    }
+
+    private String lawyerPhotoUrl(String userPublicId, String fileName) {
+        return "/api/lawyers/profile-photos/" + userPublicId + "/" + fileName;
+    }
+
+    public byte[] readLawyerProfilePhoto(String userPublicId, String fileName) throws IOException {
+        if (userPublicId == null || !userPublicId.matches("[A-Za-z0-9-]{1,64}") ||
+                fileName == null || !fileName.matches("avatar_[A-Za-z0-9-]{1,40}\\.(png|jpe?g|webp)")) {
+            throw new IOException("Invalid profile photo path");
+        }
+        String key = "profiles/" + userPublicId + "/" + fileName;
+        if (isS3Configured()) {
+            try (S3Client s3Client = S3Client.builder()
+                    .region(Region.of(region != null && !region.isBlank() ? region : "us-east-1"))
+                    .credentialsProvider(resolveCredentialsProvider()).build();
+                 ResponseInputStream<GetObjectResponse> stream = s3Client.getObject(GetObjectRequest.builder()
+                         .bucket(bucketName).key(key).build())) {
+                return stream.readAllBytes();
+            } catch (Exception e) {
+                log.debug("S3 profile photo read failed; trying local storage: {}", e.getMessage());
+            }
+        }
+        for (Path base : new Path[]{Paths.get(localStorageDir), Paths.get("/tmp/uploads")}) {
+            Path candidate = base.resolve(key).normalize();
+            if (candidate.startsWith(base.normalize()) && Files.isRegularFile(candidate)) {
+                return Files.readAllBytes(candidate);
+            }
+        }
+        throw new IOException("Profile photo not found");
     }
 
     private boolean isS3Configured() {

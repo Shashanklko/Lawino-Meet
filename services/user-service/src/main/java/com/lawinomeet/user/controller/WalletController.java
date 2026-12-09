@@ -70,4 +70,11 @@ public class WalletController {
         WalletTransactionResponse response = walletService.refundForAppointment(request);
         return ResponseEntity.ok(ApiResponse.ok("Appointment payment refunded to client wallet", response));
     }
+
+    @PostMapping("/admin-refund-topup")
+    public ResponseEntity<ApiResponse<WalletTransactionResponse>> adminRefundTopUp(
+            @Valid @RequestBody RefundFundsRequest request) {
+        WalletTransactionResponse response = walletService.adminRefundTopUp(request);
+        return ResponseEntity.ok(ApiResponse.ok("Admin manual full refund credited to client wallet", response));
+    }
 }

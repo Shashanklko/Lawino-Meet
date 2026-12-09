@@ -25,6 +25,12 @@ public class DeductFundsRequest {
     @DecimalMin(value = "1.00", message = "Amount must be at least ₹1.00")
     private BigDecimal amount;
 
+    private BigDecimal lawyerFee;
+
+    private BigDecimal platformFee;
+
+    private BigDecimal gstAmount;
+
     @NotBlank(message = "Appointment public ID is required")
     private String appointmentPublicId;
 

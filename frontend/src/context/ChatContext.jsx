@@ -258,6 +258,7 @@ export const ChatProvider = ({ children }) => {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [mobileThreadOpen, setMobileThreadOpen] = useState(false);
   const [unreadTotal, setUnreadTotal] = useState(0);
+  const [typingUser, setTypingUser] = useState(null);
   const stompClientRef = useRef(null);
 
   const fetchConversations = useCallback(async () => {
@@ -398,6 +399,21 @@ export const ChatProvider = ({ children }) => {
           } catch (e) {}
         }
       );
+      const typingSubscription = stompClientRef.current.subscribe(
+        `/topic/conversations/${activeConversation.publicId}/typing`,
+        (msg) => {
+          try {
+            const event = JSON.parse(msg.body);
+            if (event.userPublicId === user?.publicId) return;
+            setTypingUser(event.typing ? event : null);
+            if (event.typing) window.setTimeout(() => setTypingUser((current) =>
+              current?.userPublicId === event.userPublicId ? null : current), 2500);
+          } catch {}
+        }
+      );
+      const unsubscribeMessages = subscription?.unsubscribe?.bind(subscription);
+      const unsubscribeTyping = typingSubscription?.unsubscribe?.bind(typingSubscription);
+      subscription = { unsubscribe: () => { unsubscribeMessages?.(); unsubscribeTyping?.(); } };
     } catch (e) {}
 
     return () => {
@@ -405,6 +421,15 @@ export const ChatProvider = ({ children }) => {
         if (subscription) subscription.unsubscribe();
       } catch (e) {}
     };
+  }, [activeConversation?.publicId, user?.publicId]);
+
+  const sendTyping = useCallback((typing) => {
+    const client = stompClientRef.current;
+    if (!client?.connected || !activeConversation?.publicId) return;
+    client.publish({
+      destination: '/app/chat.typing',
+      body: JSON.stringify({ conversationPublicId: activeConversation.publicId, typing }),
+    });
   }, [activeConversation?.publicId]);
 
   // 3.5-second background polling fallback to guarantee real-time updates even without manual clicks or page reloads
@@ -652,6 +677,8 @@ export const ChatProvider = ({ children }) => {
         conversations,
         activeConversation,
         messages,
+        typingUser,
+        sendTyping,
         isDrawerOpen,
         unreadTotal,
         mobileThreadOpen,

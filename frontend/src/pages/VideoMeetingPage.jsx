@@ -19,13 +19,19 @@ import {
   Send,
   X,
   FileText,
-  AlertCircle
+  AlertCircle,
+  Circle,
+  Square,
+  Download,
+  Pause,
+  Play,
 } from 'lucide-react';
 import { Client } from '@stomp/stompjs';
 import SockJS from 'sockjs-client';
 import { useAuth } from '../context/AuthContext';
 import { meetingApi } from '../api/meetingApi';
 import { appointmentApi } from '../api/appointmentApi';
+import { useLocalMeetingRecorder } from '../hooks/useLocalMeetingRecorder';
 
 export const VideoMeetingPage = () => {
   const { roomPublicId } = useParams();
@@ -52,11 +58,14 @@ export const VideoMeetingPage = () => {
   const [isSubmittingOutcome, setIsSubmittingOutcome] = useState(false);
   const [outcomeSubmitted, setOutcomeSubmitted] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [remoteStreams, setRemoteStreams] = useState([]);
+  const [remoteIsRecording, setRemoteIsRecording] = useState(false);
 
   // WebRTC & Media Refs
   const localVideoRef = useRef(null);
   const remoteVideoRef = useRef(null);
   const localStreamRef = useRef(null);
+  const recorder = useLocalMeetingRecorder({ roomPublicId, localStream: localStreamRef.current, participants: remoteStreams });
   const peerConnectionRef = useRef(null);
   const stompClientRef = useRef(null);
   const pendingCandidatesRef = useRef([]);
@@ -211,6 +220,7 @@ export const VideoMeetingPage = () => {
         if (remoteVideoRef.current) {
           remoteVideoRef.current.srcObject = event.streams[0];
         }
+        setRemoteStreams([{ id: 'remote', name: meetingDetails?.lawyerUsername || meetingDetails?.clientUsername || 'Participant', stream: event.streams[0], isMuted: false }]);
         setPeerConnected(true);
       }
     };
@@ -306,7 +316,10 @@ export const VideoMeetingPage = () => {
           const payload = typeof message.body === 'string' ? JSON.parse(message.body) : message.body;
           if (payload.senderUserPublicId === user?.publicId) return; // Ignore self
 
-          if (payload.type === 'USER_JOINED') {
+          if (payload.type === 'RECORDING_STATUS') {
+            const status = typeof payload.data === 'string' ? JSON.parse(payload.data) : payload.data;
+            setRemoteIsRecording(Boolean(status?.recording));
+          } else if (payload.type === 'USER_JOINED') {
             if (isLawyer) {
               await initiateOffer();
             } else {
@@ -380,6 +393,20 @@ export const VideoMeetingPage = () => {
       }
     };
   }, [loading, error, roomPublicId, user?.publicId, isLawyer]);
+
+  useEffect(() => {
+    const client = stompClientRef.current;
+    if (!client?.connected) return;
+    client.publish({
+      destination: `/app/meeting.signal/${roomPublicId}`,
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        type: 'RECORDING_STATUS',
+        senderUserPublicId: user?.publicId,
+        data: JSON.stringify({ recording: recorder.isRecording }),
+      }),
+    });
+  }, [recorder.isRecording, roomPublicId, user?.publicId]);
 
   // Audio Toggle
   const toggleAudio = useCallback(() => {
@@ -480,12 +507,14 @@ export const VideoMeetingPage = () => {
   // End Consultation
   const handleEndConsultation = async () => {
     try {
+      if (recorder.isRecording) recorder.stopRecording();
       if (localStreamRef.current) {
         localStreamRef.current.getTracks().forEach((track) => track.stop());
       }
       await meetingApi.endMeeting(roomPublicId);
       setShowCompletionModal(true);
     } catch (err) {
+      if (recorder.isRecording) recorder.stopRecording();
       console.error('Error ending consultation:', err);
       setShowCompletionModal(true);
     }
@@ -605,6 +634,12 @@ export const VideoMeetingPage = () => {
               {peerConnected ? 'Connected with Peer' : 'Waiting for Peer to Join...'}
             </span>
           </div>
+          {(recorder.isRecording || remoteIsRecording) && (
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-rose-500/50 bg-rose-950/60 text-rose-200 text-xs font-semibold" role="status" aria-live="polite">
+              <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
+              Recording {recorder.isRecording && recorder.formatTime(recorder.recordingDuration)}
+            </div>
+          )}
         </div>
       </header>
 
@@ -616,6 +651,7 @@ export const VideoMeetingPage = () => {
           <div className="relative w-full h-full max-w-6xl max-h-[82vh] bg-stone-900 rounded-2xl overflow-hidden border border-stone-800/80 shadow-2xl flex items-center justify-center">
             <video
               ref={remoteVideoRef}
+              id="remote-video-remote"
               autoPlay
               playsInline
               className={`w-full h-full object-cover transition-opacity duration-300 ${peerConnected ? 'opacity-100' : 'opacity-0'}`}
@@ -649,6 +685,7 @@ export const VideoMeetingPage = () => {
           <div className="absolute bottom-8 right-8 w-56 h-36 bg-stone-900 rounded-xl overflow-hidden border-2 border-stone-700/80 shadow-2xl z-10">
             <video
               ref={localVideoRef}
+              id="local-video-feed"
               autoPlay
               playsInline
               muted
@@ -736,6 +773,30 @@ export const VideoMeetingPage = () => {
 
         {/* Action Buttons */}
         <div className="flex items-center gap-3">
+          {!recorder.isRecording ? (
+            <button
+              type="button"
+              disabled={!isConnected || !localStreamRef.current}
+              onClick={recorder.startRecording}
+              className="px-3 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 disabled:opacity-40 text-white text-xs flex items-center gap-2 border border-stone-700"
+              title="Record this meeting to your device"
+            ><Circle className="w-4 h-4 text-rose-500 fill-rose-500" /> Record</button>
+          ) : (
+            <div className="flex items-center gap-2 px-2 py-1.5 rounded-xl bg-stone-800 border border-rose-700/70 text-white text-xs">
+              <span className="text-rose-400 font-mono">REC {recorder.formatTime(recorder.recordingDuration)}</span>
+              {recorder.isPaused ? (
+                <button type="button" onClick={recorder.resumeRecording} title="Resume recording"><Play className="w-4 h-4" /></button>
+              ) : (
+                <button type="button" onClick={recorder.pauseRecording} title="Pause recording"><Pause className="w-4 h-4" /></button>
+              )}
+              <button type="button" onClick={recorder.stopRecording} title="Stop and download recording"><Square className="w-4 h-4 text-rose-400" /></button>
+            </div>
+          )}
+          {recorder.savedFileInfo && (
+            <a href={recorder.savedFileInfo.blobUrl} download={recorder.savedFileInfo.fileName} className="text-[10px] text-emerald-300 flex items-center gap-1" title={`Saved ${recorder.savedFileInfo.fileName}`}>
+              <Download className="w-3.5 h-3.5" /> Saved
+            </a>
+          )}
           {/* Mute Mic */}
           <button
             onClick={toggleAudio}

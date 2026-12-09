@@ -93,6 +93,22 @@ public class MeetingService {
         return MeetingRoomResponse.fromEntity(room, getIceServers());
     }
 
+    @Transactional(readOnly = true)
+    public AdminMeetingAuditResponse getAdminMeetingAudit(String appointmentPublicId) {
+        MeetingRoom room = roomRepository.findByAppointmentPublicId(appointmentPublicId).orElse(null);
+        if (room == null) {
+            return AdminMeetingAuditResponse.builder()
+                    .appointmentPublicId(appointmentPublicId)
+                    .participantSessions(List.of())
+                    .build();
+        }
+        List<MeetingParticipant> sessions = participantRepository.findByMeetingRoomId(room.getId()).stream()
+                .sorted(Comparator.comparing(MeetingParticipant::getJoinedAt,
+                        Comparator.nullsLast(Comparator.naturalOrder())))
+                .toList();
+        return AdminMeetingAuditResponse.from(room, sessions);
+    }
+
     @Transactional
     public JoinRoomResponse joinRoom(UserPrincipal principal, String roomPublicId) {
         MeetingRoom room = getRoomOrThrow(roomPublicId, principal);
@@ -158,8 +174,10 @@ public class MeetingService {
 
         participantRepository.findTopByMeetingRoomIdAndUserPublicIdOrderByJoinedAtDesc(room.getId(), principal.getPublicId())
                 .ifPresent(p -> {
-                    p.setLeftAt(Instant.now());
-                    participantRepository.save(p);
+                    if (p.getLeftAt() == null) {
+                        p.setLeftAt(Instant.now());
+                        participantRepository.save(p);
+                    }
                 });
 
         log.info("User {} left meeting room {}", principal.getUsername(), roomPublicId);
@@ -193,6 +211,9 @@ public class MeetingService {
         }
 
         Instant now = Instant.now();
+        if (room.getRoomStatus() == RoomStatus.ENDED) {
+            return MeetingRoomResponse.fromEntity(room, getIceServers());
+        }
         room.setRoomStatus(RoomStatus.ENDED);
         room.setEndedAt(now);
 

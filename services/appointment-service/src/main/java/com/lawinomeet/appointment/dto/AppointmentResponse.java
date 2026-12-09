@@ -26,6 +26,16 @@ public class AppointmentResponse {
     private String firmPublicId;
     private Long serviceId;
     private BigDecimal fee;
+    private BigDecimal platformFee;
+    private BigDecimal platformGst;
+    private BigDecimal totalCharge;
+    private BigDecimal refundAmount;
+    private Instant refundProcessedAt;
+    private String refundPolicyCode;
+    private String refundConcernStatus;
+    private String refundConcernReason;
+    private String refundConcernNotes;
+    private Instant refundConcernRaisedAt;
     private AvailabilitySlotResponse slot;
     private Instant startTime;
     private Instant endTime;
@@ -114,7 +124,17 @@ public class AppointmentResponse {
                 .lawyerUsername(appointment.getLawyerUsername())
                 .firmPublicId(appointment.getFirmPublicId())
                 .serviceId(appointment.getServiceId())
-                .fee(appointment.getFee() != null ? appointment.getFee() : new BigDecimal("1500.00"))
+                .fee(appointment.getFee())
+                .platformFee(appointment.getPlatformFee())
+                .platformGst(appointment.getPlatformGst())
+                .totalCharge(appointment.getTotalCharge())
+                .refundAmount(appointment.getRefundAmount())
+                .refundProcessedAt(appointment.getRefundProcessedAt())
+                .refundPolicyCode(appointment.getRefundPolicyCode())
+                .refundConcernStatus(appointment.getRefundConcernStatus())
+                .refundConcernReason(appointment.getRefundConcernReason())
+                .refundConcernNotes(appointment.getRefundConcernNotes())
+                .refundConcernRaisedAt(appointment.getRefundConcernRaisedAt())
                 .slot(appointment.getSlot() != null ? AvailabilitySlotResponse.fromEntity(appointment.getSlot()) : null)
                 .startTime(effectiveStart)
                 .endTime(effectiveEnd)

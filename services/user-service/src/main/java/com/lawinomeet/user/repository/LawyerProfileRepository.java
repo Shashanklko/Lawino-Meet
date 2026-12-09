@@ -11,11 +11,14 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
+import java.util.List;
 
 @Repository
 public interface LawyerProfileRepository extends JpaRepository<LawyerProfile, Long> {
 
     Optional<LawyerProfile> findByUserPublicId(String userPublicId);
+
+    List<LawyerProfile> findAllByUserPublicIdIn(List<String> userPublicIds);
 
     Optional<LawyerProfile> findByShortUid(String shortUid);
 

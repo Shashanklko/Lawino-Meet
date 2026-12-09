@@ -22,8 +22,22 @@ public class RefundFundsRequest {
     private String lawyerUserPublicId;
 
     @NotNull(message = "Amount is required")
-    @DecimalMin(value = "1.00", message = "Amount must be at least ₹1.00")
+    @DecimalMin(value = "0.00", message = "Amount cannot be negative")
     private BigDecimal amount;
+
+    private BigDecimal chargedAmount;
+
+    private BigDecimal lawyerFee;
+
+    private BigDecimal platformFee;
+
+    private BigDecimal gstAmount;
+
+    private BigDecimal lawyerRetainedAmount;
+
+    private BigDecimal platformFeeRetainedAmount;
+
+    private BigDecimal gstRetainedAmount;
 
     @NotBlank(message = "Appointment public ID is required")
     private String appointmentPublicId;

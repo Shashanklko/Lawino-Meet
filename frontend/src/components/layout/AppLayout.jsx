@@ -26,6 +26,7 @@ export const AppLayout = () => {
     location.pathname.startsWith('/client') ||
     location.pathname.startsWith('/lawyer') ||
     location.pathname.startsWith('/firm') ||
+    location.pathname.startsWith('/admin') ||
     location.pathname.startsWith('/dashboard') ||
     location.pathname.startsWith('/settings') ||
     location.pathname.startsWith('/messages') ||

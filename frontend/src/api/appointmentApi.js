@@ -13,15 +13,9 @@ export const normalizeAppointment = (apt) => {
 
   const consultationType = isChatOnly ? 'CHAT' : isInPerson ? 'IN_PERSON' : 'ONLINE';
 
-  const clientName =
-    apt.client?.fullName ||
-    apt.clientFullName ||
-    (apt.clientUsername ? apt.clientUsername.replace('_', ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : 'Rohit Verma');
+  const clientName = apt.client?.fullName || apt.clientFullName || apt.clientUsername || 'Client';
 
-  const lawyerName =
-    apt.lawyer?.fullName ||
-    apt.lawyerFullName ||
-    (apt.lawyerUsername ? `Adv. ${apt.lawyerUsername.replace('adv_', '').replace('_', ' ').replace(/\b\w/g, (c) => c.toUpperCase())}` : 'Adv. Raghavan Nambiar');
+  const lawyerName = apt.lawyer?.fullName || apt.lawyerFullName || apt.lawyerUsername || 'Lawyer';
 
   const fee = apt.fee || apt.price || apt.servicePrice || 1500;
   const isPaid = apt.paymentStatus === 'PAID' || status === 'CONFIRMED' || status === 'IN_PROGRESS' || status === 'COMPLETION_REQUESTED' || status === 'COMPLETED';
@@ -71,14 +65,14 @@ export const normalizeAppointment = (apt) => {
     practiceType: apt.practiceType || (apt.firmPublicId ? 'FIRM' : 'INDEPENDENT'),
     client: {
       fullName: clientName,
-      username: apt.clientUsername || 'rohit_client',
+      username: apt.clientUsername || '',
       userPublicId: apt.clientUserPublicId,
-      email: apt.client?.email || `${apt.clientUsername || 'rohit_client'}@example.com`,
-      phone: apt.client?.phone || '+91 98102 33491',
+      email: apt.client?.email || '',
+      phone: apt.client?.phone || '',
     },
     lawyer: {
       fullName: lawyerName,
-      username: apt.lawyerUsername || 'adv_raghavan',
+      username: apt.lawyerUsername || '',
       userPublicId: apt.lawyerUserPublicId,
       specialization: apt.specialization || 'Corporate & Commercial Law',
       barCouncilNumber: apt.barCouncilNumber || 'D/1482/2009',
@@ -98,6 +92,15 @@ export const normalizeAppointment = (apt) => {
 };
 
 export const appointmentApi = {
+  getAdminAppointments: async (params = {}) => {
+    const res = await apiClient.get('/api/admin/appointments', { params });
+    return res.data;
+  },
+  getAdminDisplayProfiles: async (userPublicIds = []) => {
+    const res = await apiClient.get('/api/users/admin/display-profiles', { params: { userPublicIds: userPublicIds.join(',') } });
+    return res.data;
+  },
+
   // Availability Slots
   createSlot: async (data) => {
     const res = await apiClient.post('/api/slots', data);
@@ -186,6 +189,20 @@ export const appointmentApi = {
   },
   cancelAppointment: async (appointmentPublicId, reason) => {
     const res = await apiClient.patch(`/api/appointments/${appointmentPublicId}/cancel`, { reason });
+    if (res.data?.data) {
+      res.data.data = normalizeAppointment(res.data.data);
+    }
+    return res.data;
+  },
+  raiseRefundConcern: async (appointmentPublicId, reason) => {
+    const res = await apiClient.post(`/api/appointments/${appointmentPublicId}/refund-concern`, { reason });
+    if (res.data?.data) {
+      res.data.data = normalizeAppointment(res.data.data);
+    }
+    return res.data;
+  },
+  adminManualFullRefund: async (appointmentPublicId, reason) => {
+    const res = await apiClient.post(`/api/admin/appointments/${appointmentPublicId}/full-refund`, { reason });
     if (res.data?.data) {
       res.data.data = normalizeAppointment(res.data.data);
     }

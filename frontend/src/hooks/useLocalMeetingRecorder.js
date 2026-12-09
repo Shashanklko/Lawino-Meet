@@ -241,10 +241,10 @@ export const useLocalMeetingRecorder = ({ roomPublicId, localStream, participant
 
       // 5. Initialize MediaRecorder with optimal format
       const mimeTypes = [
+        'video/mp4',
         'video/webm;codecs=vp9,opus',
         'video/webm;codecs=vp8,opus',
         'video/webm',
-        'video/mp4',
       ];
       const selectedMime = mimeTypes.find((type) => MediaRecorder.isTypeSupported(type)) || '';
 

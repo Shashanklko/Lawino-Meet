@@ -64,6 +64,36 @@ public class Appointment {
     @Builder.Default
     private BigDecimal fee = new BigDecimal("1500.00");
 
+    @Column(name = "platform_fee", precision = 10, scale = 2)
+    private BigDecimal platformFee;
+
+    @Column(name = "platform_gst", precision = 10, scale = 2)
+    private BigDecimal platformGst;
+
+    @Column(name = "total_charge", precision = 10, scale = 2)
+    private BigDecimal totalCharge;
+
+    @Column(name = "refund_amount", precision = 10, scale = 2)
+    private BigDecimal refundAmount;
+
+    @Column(name = "refund_processed_at")
+    private Instant refundProcessedAt;
+
+    @Column(name = "refund_policy_code", length = 64)
+    private String refundPolicyCode;
+
+    @Column(name = "refund_concern_status", length = 30)
+    private String refundConcernStatus;
+
+    @Column(name = "refund_concern_reason", length = 500)
+    private String refundConcernReason;
+
+    @Column(name = "refund_concern_notes", length = 500)
+    private String refundConcernNotes;
+
+    @Column(name = "refund_concern_raised_at")
+    private Instant refundConcernRaisedAt;
+
     @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "slot_id", nullable = true)
     private AvailabilitySlot slot;

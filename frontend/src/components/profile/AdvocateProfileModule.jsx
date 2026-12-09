@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   User,
   ShieldCheck,
@@ -35,7 +35,9 @@ import { userApi } from '../../api/userApi';
 export const AdvocateProfileModule = ({ user, onSaveToast }) => {
   const [activeTab, setActiveTab] = useState('personal');
   const [profileImageUrl, setProfileImageUrl] = useState(user?.profileImageUrl || null);
+  const [imageLoadFailed, setImageLoadFailed] = useState(false);
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
+  const [profile, setProfile] = useState(null);
   const photoInputRef = React.useRef(null);
 
   const handlePhotoUpload = async (e) => {
@@ -47,12 +49,12 @@ export const AdvocateProfileModule = ({ user, onSaveToast }) => {
       const newUrl = res?.data?.profileImageUrl || res?.profileImageUrl;
       if (newUrl) {
         setProfileImageUrl(newUrl);
+        setImageLoadFailed(false);
         onSaveToast('Profile photograph uploaded successfully.');
       }
     } catch (err) {
       console.warn('Failed to upload photo:', err);
-      setProfileImageUrl(URL.createObjectURL(file));
-      onSaveToast('Profile photograph preview updated.');
+      onSaveToast('Profile photograph could not be uploaded. Please try again.');
     } finally {
       setIsUploadingPhoto(false);
     }
@@ -64,9 +66,9 @@ export const AdvocateProfileModule = ({ user, onSaveToast }) => {
 
   // Unified Bar Council Credential Modal State (Single Request)
   const [isBarCredentialsModalOpen, setIsBarCredentialsModalOpen] = useState(false);
-  const [newBarCouncil, setNewBarCouncil] = useState('Bar Council of Delhi');
-  const [newEnrollmentNumber, setNewEnrollmentNumber] = useState('D/1482/2009');
-  const [newEnrollmentYear, setNewEnrollmentYear] = useState(2009);
+  const [newBarCouncil, setNewBarCouncil] = useState('');
+  const [newEnrollmentNumber, setNewEnrollmentNumber] = useState('');
+  const [newEnrollmentYear, setNewEnrollmentYear] = useState('');
   const [barDriveLink, setBarDriveLink] = useState('');
   const [barChangeReason, setBarChangeReason] = useState('');
 
@@ -74,115 +76,103 @@ export const AdvocateProfileModule = ({ user, onSaveToast }) => {
   const [isPreviewModalOpen, setIsPreviewModalOpen] = useState(false);
 
   // Advocate Profile State (Level 1: Immediately Editable)
-  const [displayName, setDisplayName] = useState(user?.displayName || 'Adv. Raghavan Nambiar');
-  const [headline, setHeadline] = useState(
-    'Senior Criminal Defense & Appellate Counsel // Supreme Court of India & Delhi High Court'
-  );
-  const [bio, setBio] = useState(
-    user?.bio ||
-      'Senior criminal defense counsel with 15+ years of active litigation experience across the Supreme Court of India and Delhi High Court. Expert in urgent bail hearings, FIR quashing, economic offences, and cross-examination strategies. Known for clear, transparent counsel without unnecessary litigation delays.'
-  );
-  const [city, setCity] = useState(user?.city || 'Delhi NCR');
-  const [state, setState] = useState('Delhi');
-  const [languages, setLanguages] = useState('English, Hindi, Punjabi, Malayalam');
-  const [consultLanguages, setConsultLanguages] = useState('English, Hindi');
-  const [residentialAddress, setResidentialAddress] = useState(
-    'B-14, Lawyers Colony, Mayur Vihar Phase 1, New Delhi 110091'
-  );
+  const [displayName, setDisplayName] = useState('');
+  const [headline, setHeadline] = useState('');
+  const [bio, setBio] = useState('');
+  const [city, setCity] = useState('');
+  const [state, setState] = useState('');
+  const [languages, setLanguages] = useState('');
+  const [consultLanguages, setConsultLanguages] = useState('');
+  const [residentialAddress, setResidentialAddress] = useState('');
+  const [officialEmail, setOfficialEmail] = useState(user?.email || '');
+  const [contactPhone, setContactPhone] = useState('');
 
   // Practice & Consultation Information (Level 1)
-  const [onlineFee, setOnlineFee] = useState(1500);
-  const [chamberFee, setChamberFee] = useState(2000);
-  const [chatFee, setChatFee] = useState(800);
-  const [consultDuration, setConsultDuration] = useState('30 mins');
-  const [chamberAddress, setChamberAddress] = useState(
-    'Chamber 412, Lawyers Chambers Block B, Delhi High Court, Sher Shah Road, New Delhi 110003'
-  );
-  const [workingHours, setWorkingHours] = useState('10:00 AM – 07:30 PM');
-  const [workingDays, setWorkingDays] = useState('Monday to Saturday');
-  const [advanceBookingDays, setAdvanceBookingDays] = useState('14 days');
+  const [onlineFee, setOnlineFee] = useState('');
+  const [chamberFee, setChamberFee] = useState('');
+  const [chatFee, setChatFee] = useState('');
+  const [consultDuration, setConsultDuration] = useState('');
+  const [workingHours, setWorkingHours] = useState('');
+  const [workingDays, setWorkingDays] = useState('');
+  const [advanceBookingDays, setAdvanceBookingDays] = useState('');
   const [acceptingClients, setAcceptingClients] = useState(true);
   const [messagingEnabled, setMessagingEnabled] = useState(true);
   const [chatEnabled, setChatEnabled] = useState(true);
 
   // Professional Information (Level 2: Verified)
-  const [legalName, setLegalName] = useState(user?.fullName || 'Raghavan Nambiar');
-  const [barCouncil, setBarCouncil] = useState('Bar Council of Delhi');
-  const [enrollmentNumber, setEnrollmentNumber] = useState('D/1482/2009');
-  const [enrollmentYear, setEnrollmentYear] = useState(2009);
-  const [education, setEducation] = useState(
-    'LL.B - Faculty of Law, University of Delhi (2009) | LL.M (Criminal Law) - Indian Law Institute (2012)'
-  );
-  const [specializations, setSpecializations] = useState(
-    'Criminal Defense, Anticipatory Bail, Economic Offences, Writs'
-  );
-  const [courtsPractice, setCourtsPractice] = useState(
-    'Supreme Court of India, Delhi High Court, Patiala House District Court'
-  );
+  const [legalName, setLegalName] = useState('');
+  const [barCouncil, setBarCouncil] = useState('');
+  const [enrollmentNumber, setEnrollmentNumber] = useState('');
+  const [enrollmentYear, setEnrollmentYear] = useState(null);
+  const [education, setEducation] = useState('');
+  const [specializations, setSpecializations] = useState('');
+  const [courtsPractice, setCourtsPractice] = useState('');
 
   // Automatic Experience Calculation from Verified Enrollment Date
-  const calculatedExperience = Math.max(1, new Date().getFullYear() - enrollmentYear);
+  const calculatedExperience = profile?.experienceYears ?? (enrollmentYear ? Math.max(0, new Date().getFullYear() - enrollmentYear) : null);
 
   // Firm Association (Firm Controlled)
   const [associatedFirm, setAssociatedFirm] = useState({
-    firmName: 'Lex Veritas Legal LLP',
-    registrationNumber: 'LLP-DEL-2024-981',
-    membershipStatus: 'ACTIVE',
-    designation: 'Senior Managing Partner',
-    joinedDate: '12 Jan 2024',
-    workingHours: '09:30 AM – 06:30 PM (Mon-Fri)',
-    practicePermission: 'FIRM_AND_INDEPENDENT', // 'FIRM_EXCLUSIVE' | 'FIRM_AND_INDEPENDENT'
-    permissionEffectiveDate: '15 Jan 2024',
+    firmName: '',
+    registrationNumber: '',
+    membershipStatus: '',
+    designation: '',
+    joinedDate: '',
+    workingHours: '',
+    practicePermission: '',
+    permissionEffectiveDate: '',
   });
 
   // Google Drive Verification Links (Private to Platform Admins)
   const [driveLinks, setDriveLinks] = useState({
-    enrollmentLink: 'https://drive.google.com/drive/folders/1aBcDeFgHiJkLmNoPqRsTuVwXyZ',
-    identityLink: 'https://drive.google.com/drive/folders/2bCdEfGhIjKlMnOpQrStUvWxYz',
-    educationLink: 'https://drive.google.com/drive/folders/3cDeFgHiJkLmNoPqRsTuVwXyZa',
-    additionalDocsLink: 'https://drive.google.com/drive/folders/4dEfGhIjKlMnOpQrStUvWxYb',
-    submissionDate: '14 Jan 2024, 11:30 AM',
-    status: 'VERIFIED',
-    adminRemarks: 'Verified against Bar Council of Delhi Enrollment Rolls. Certificate of Practice on record.',
-    lastReviewed: '18 Jan 2024',
+    enrollmentLink: '', identityLink: '', educationLink: '', additionalDocsLink: '',
+    submissionDate: '', status: 'NOT_SUBMITTED', adminRemarks: '', lastReviewed: '',
   });
 
   // Profile Change History (Audit Trail)
-  const [changeHistory, setChangeHistory] = useState([
-    {
-      id: 'ch-001',
-      date: '16 Nov 2026, 02:15 AM',
-      field: 'Online Consultation Fee',
-      oldValue: '₹1,200',
-      newValue: '₹1,500',
-      status: 'UPDATED',
-      level: 'Level 1 Standard',
-      reviewer: 'Self (Standard Update)',
-      remarks: 'Self-service fee adjustment. Confirmed existing bookings retained original fee.',
-    },
-    {
-      id: 'ch-002',
-      date: '10 Feb 2026, 04:30 PM',
-      field: 'Bar Council Enrollment Number',
-      oldValue: 'D/1482/2009',
-      newValue: 'D/1482/2009 (Renewal Cert 2025-26)',
-      status: 'APPROVED',
-      level: 'Level 2 Admin Verified',
-      reviewer: 'Adv. Suresh Rao (Verification Officer)',
-      remarks: 'Bar Council of Delhi 2025 renewal certificate validated via official drive folder.',
-    },
-    {
-      id: 'ch-003',
-      date: '28 Jan 2026, 10:15 AM',
-      field: 'Practice Permissions (Section 8.C)',
-      oldValue: 'FIRM_EXCLUSIVE',
-      newValue: 'FIRM_AND_INDEPENDENT',
-      status: 'APPROVED',
-      level: 'Level 2 Firm Verified',
-      reviewer: 'Lex Veritas Legal LLP (Managing Partner)',
-      remarks: 'Authorized dual booking for independent criminal appeals and high court writs.',
-    },
-  ]);
+  const [changeHistory, setChangeHistory] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    userApi.getLawyerMe().then((response) => {
+      const data = response?.data;
+      if (!active || !data) return;
+      if (data.username && user?.username && data.username.toLowerCase() !== user.username.toLowerCase()) {
+        throw new Error('The loaded lawyer profile does not match the signed-in account.');
+      }
+      setProfile(data);
+      setProfileImageUrl(data.profileImageUrl || null);
+      setImageLoadFailed(false);
+      setLegalName(data.fullName || user?.username || '');
+      setDisplayName(data.fullName ? `Adv. ${data.fullName}` : user?.username || '');
+      setHeadline(data.qualification || '');
+      setBio(data.biography || '');
+      setCity(data.city || '');
+      setState(data.state || '');
+      setOfficialEmail(data.emailPublic || user?.email || '');
+      setContactPhone(data.phone || '');
+      setBarCouncil('');
+      setEducation(data.qualification || '');
+      setSpecializations((data.specializations || []).map((item) => item.name).filter(Boolean).join(', '));
+      const services = data.services || [];
+      const isServiceActive = (item) => (item.isActive ?? item.active) !== false;
+      const feeFor = (type) => services.find((item) => item.consultationType === type && isServiceActive(item))?.consultationFee ?? '';
+      setOnlineFee(feeFor('ONLINE'));
+      setChamberFee(feeFor('IN_PERSON'));
+      setChatFee(feeFor('CHAT'));
+      const firstService = services.find(isServiceActive);
+      if (firstService?.durationMinutes) setConsultDuration(`${firstService.durationMinutes} mins`);
+      setWorkingDays(data.workingDays || '');
+      setWorkingHours([data.workingHoursStart, data.workingHoursEnd].filter(Boolean).join(' - '));
+      setMessagingEnabled(Boolean(data.messagingEnabled));
+      setDriveLinks((current) => ({ ...current, status: data.verificationStatus || 'NOT_SUBMITTED' }));
+      setAssociatedFirm((current) => ({ ...current, firmName: data.associatedFirmName || '' }));
+    }).catch((error) => {
+      console.warn('Could not load lawyer profile:', error);
+      if (active) onSaveToast('Could not load your lawyer profile. Please refresh or sign in again.');
+    });
+    return () => { active = false; };
+  }, [user?.username]);
 
   // Handle Level 1 Save
   const handleLevel1Save = (e) => {
@@ -369,16 +359,16 @@ export const AdvocateProfileModule = ({ user, onSaveToast }) => {
               />
               <div className="relative group">
                 <div className="w-20 h-20 rounded-2xl bg-gradient-to-tr from-[#941B2B] to-amber-700 text-white flex items-center justify-center font-serif font-bold text-2xl shadow-md overflow-hidden">
-                  {profileImageUrl ? (
-                    <img src={profileImageUrl} alt="Advocate profile" className="w-full h-full object-cover" />
+                  {profileImageUrl && !imageLoadFailed ? (
+                    <img src={profileImageUrl} alt="" className="w-full h-full object-cover" onError={() => setImageLoadFailed(true)} />
                   ) : (
-                    displayName
+                    (legalName || displayName || user?.username || '')
                       ?.replace('Adv. ', '')
                       .split(' ')
                       .map((n) => n[0])
                       .join('')
                       .slice(0, 2)
-                      .toUpperCase() || 'RN'
+                      .toUpperCase() || 'A'
                   )}
                 </div>
                 <button
@@ -461,7 +451,8 @@ export const AdvocateProfileModule = ({ user, onSaveToast }) => {
                 </div>
                 <input
                   type="email"
-                  defaultValue="raghavan.nambiar@lexveritas.com"
+                  value={officialEmail}
+                  onChange={(e) => setOfficialEmail(e.target.value)}
                   className="w-full p-2.5 rounded-xl border border-stone-300 text-xs text-stone-900 focus:outline-none focus:border-[var(--bg-primary)]"
                 />
               </div>
@@ -476,7 +467,8 @@ export const AdvocateProfileModule = ({ user, onSaveToast }) => {
                 </div>
                 <input
                   type="text"
-                  defaultValue="+91 98102 34819"
+                  value={contactPhone}
+                  onChange={(e) => setContactPhone(e.target.value)}
                   className="w-full p-2.5 rounded-xl border border-stone-300 text-xs text-stone-900 font-mono focus:outline-none focus:border-[var(--bg-primary)]"
                 />
               </div>

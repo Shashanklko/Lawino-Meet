@@ -19,6 +19,10 @@ export const meetingApi = {
     const res = await apiClient.get(`/api/meetings/appointments/${appointmentPublicId}/room`);
     return res.data;
   },
+  getAdminMeetingAudit: async (appointmentPublicId) => {
+    const res = await apiClient.get(`/api/meetings/admin/appointments/${encodeURIComponent(appointmentPublicId)}/audit`);
+    return res.data;
+  },
   joinMeeting: async (roomPublicId) => {
     const res = await apiClient.post(`/api/meetings/rooms/${roomPublicId}/join`);
     return res.data;

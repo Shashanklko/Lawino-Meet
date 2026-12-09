@@ -24,6 +24,8 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 
     long countByRecipientUserPublicIdAndIsReadFalse(String recipientUserPublicId);
 
+    int deleteByRecipientUserPublicIdAndCreatedAtBefore(String recipientUserPublicId, Instant cutoff);
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE Notification n SET n.isRead = true, n.readAt = :now " +
            "WHERE n.recipientUserPublicId = :recipientId AND n.isRead = false")

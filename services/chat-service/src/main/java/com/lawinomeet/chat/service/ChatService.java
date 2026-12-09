@@ -37,6 +37,17 @@ public class ChatService {
     private final ChatMessageRepository messageRepository;
     private final SimpMessagingTemplate messagingTemplate;
 
+    @Transactional(readOnly = true)
+    public void publishTyping(UserPrincipal sender, String conversationPublicId, boolean typing) {
+        Conversation conversation = conversationRepository.findByPublicId(conversationPublicId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "CONVERSATION_NOT_FOUND", "Conversation not found."));
+        if (!conversation.isParticipant(sender.getPublicId())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "You are not a participant in this conversation.");
+        }
+        messagingTemplate.convertAndSend("/topic/conversations/" + conversationPublicId + "/typing",
+                java.util.Map.of("userPublicId", sender.getPublicId(), "username", sender.getUsername(), "typing", typing));
+    }
+
     @Transactional
     public ChatMessageResponse sendMessage(UserPrincipal sender, SendMessageRequest request) {
         if (sender.getPublicId().equals(request.getRecipientUserPublicId())) {

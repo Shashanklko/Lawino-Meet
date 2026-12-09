@@ -13,6 +13,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/appointments")
@@ -128,6 +129,17 @@ public class AppointmentController {
             @Valid @RequestBody(required = false) CancelAppointmentRequest request) {
         AppointmentResponse response = appointmentService.cancelAppointment(principal, appointmentPublicId, request);
         return ResponseEntity.ok(ApiResponse.ok("Appointment cancelled successfully", response));
+    }
+
+    @PostMapping("/{appointmentPublicId}/refund-concern")
+    @PreAuthorize("hasRole('CLIENT')")
+    public ResponseEntity<ApiResponse<AppointmentResponse>> raiseRefundConcern(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable String appointmentPublicId,
+            @RequestBody(required = false) Map<String, String> request) {
+        String reason = request != null ? request.get("reason") : null;
+        AppointmentResponse response = appointmentService.raiseRefundConcern(principal, appointmentPublicId, reason);
+        return ResponseEntity.ok(ApiResponse.ok("Refund concern submitted for Platform Admin review", response));
     }
 
     @PatchMapping("/{appointmentPublicId}/request-completion")

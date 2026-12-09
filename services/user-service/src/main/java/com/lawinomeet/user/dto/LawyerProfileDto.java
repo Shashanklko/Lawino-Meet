@@ -55,7 +55,7 @@ public class LawyerProfileDto {
                 .slug(entity.getSlug())
                 .fullName(entity.getFullName())
                 .biography(entity.getBiography())
-                .profileImageUrl(entity.getProfileImageUrl())
+                .profileImageUrl(browserAccessibleImageUrl(entity))
                 .qualification(entity.getQualification())
                 .barCouncilNumber(entity.getQualification())
                 .experienceYears(entity.getExperienceYears())
@@ -79,5 +79,15 @@ public class LawyerProfileDto {
                 .services(entity.getServices() != null ?
                         entity.getServices().stream().map(LegalServiceDto::fromEntity).collect(Collectors.toList()) : List.of())
                 .build();
+    }
+
+    private static String browserAccessibleImageUrl(LawyerProfile entity) {
+        String stored = entity.getProfileImageUrl();
+        if (stored == null || stored.isBlank() || entity.getUserPublicId() == null) return stored;
+        int profileSegment = stored.indexOf("/profiles/");
+        if (profileSegment < 0) return stored;
+        String fileName = stored.substring(stored.lastIndexOf('/') + 1);
+        if (!fileName.matches("avatar_[A-Za-z0-9-]{1,40}\\.(png|jpe?g|webp)")) return stored;
+        return "/api/lawyers/profile-photos/" + entity.getUserPublicId() + "/" + fileName;
     }
 }

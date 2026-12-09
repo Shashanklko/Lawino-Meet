@@ -199,7 +199,9 @@ export const FundsBillingPage = () => {
           transactions: txs,
         }));
 
-        const totalWithdrawnAmount = txs.filter((t) => t.type === 'WITHDRAWAL').reduce((s, t) => s + t.amount, 0);
+        const totalWithdrawnAmount = txs
+          .filter((t) => t.type === 'WITHDRAWAL' && (t.status === 'SUCCESS' || t.status === 'COMPLETED'))
+          .reduce((s, t) => s + t.amount, 0);
         const totalEarnedAmount = bal + escrow + totalWithdrawnAmount;
 
         setFundsData((prev) => ({

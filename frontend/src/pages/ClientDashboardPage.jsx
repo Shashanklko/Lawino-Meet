@@ -52,6 +52,15 @@ const formatAdvocateName = (name) => {
   return clean.toLowerCase().startsWith('adv.') ? clean : `Adv. ${clean}`;
 };
 
+const getAppointmentFeeBreakdown = (appointment) => {
+  const lawyerFee = Number(appointment?.fee ?? appointment?.service?.price ?? 1500);
+  const roundCurrency = (value) => Math.round((value + Number.EPSILON) * 100) / 100;
+  const platformFee = Number(appointment?.platformFee ?? roundCurrency(lawyerFee * 0.10));
+  const platformGst = Number(appointment?.platformGst ?? roundCurrency(platformFee * 0.18));
+  const totalCharge = Number(appointment?.totalCharge ?? roundCurrency(lawyerFee + platformFee + platformGst));
+  return { lawyerFee, platformFee, platformGst, totalCharge };
+};
+
 const normalizeFirmItem = (f) => {
   return {
     ...f,
@@ -317,7 +326,7 @@ export const ClientDashboardPage = () => {
     }
   };
 
-  const handleReportDisputeSubmit = (e) => {
+  const handleReportDisputeSubmit = async (e) => {
     e.preventDefault();
     if (!disputingApt) return;
 
@@ -329,27 +338,33 @@ export const ClientDashboardPage = () => {
       OTHER: 'Other consultation dispute',
     };
     const reasonText = reasonMap[disputeReason] || disputeReason;
+    const fullReason = disputeNotes?.trim() ? `${reasonText}: ${disputeNotes.trim()}` : reasonText;
+
+    let updatedConcern = null;
+    try {
+      const res = await appointmentApi.raiseRefundConcern(disputingApt.publicId, fullReason);
+      updatedConcern = res?.data || null;
+    } catch (err) {
+      alert(err?.response?.data?.message || err?.message || 'Could not submit refund concern.');
+      return;
+    }
 
     setAppointments((prev) =>
       prev.map((a) =>
         a.publicId === disputingApt.publicId
           ? {
               ...a,
-              status: 'DISPUTED',
-              dispute: {
-                reason: reasonText,
-                category: disputeReason,
-                notes: disputeNotes,
-                reportedAt: Date.now(),
-              },
-              autoReleaseAt: null, // Freeze automatic release!
+              ...updatedConcern,
+              refundConcernStatus: updatedConcern?.refundConcernStatus || 'PENDING',
+              refundConcernReason: updatedConcern?.refundConcernReason || fullReason,
             }
           : a
       )
     );
 
+    const { totalCharge } = getAppointmentFeeBreakdown(disputingApt);
     setPaymentNotice(
-      `Dispute logged. Escrow funds (₹${disputingApt.service?.price || 1500}) are frozen on hold. Compliance officer will audit WebRTC connection logs.`
+      `Refund concern submitted to Platform Admin for ₹${totalCharge.toLocaleString('en-IN')}. If verified as a platform or lawyer issue, Admin will manually initiate a full refund.`
     );
     setDisputingApt(null);
     setDisputeNotes('');
@@ -359,18 +374,25 @@ export const ClientDashboardPage = () => {
   const handleCancelSubmit = async (e) => {
     e.preventDefault();
     if (!cancellingApt) return;
+    let cancellationResult;
     try {
-      await appointmentApi.cancelAppointment(cancellingApt.publicId, cancelReason);
-    } catch {
-      // Simulation for frontend UI testing
+      cancellationResult = await appointmentApi.cancelAppointment(cancellingApt.publicId, cancelReason);
+    } catch (error) {
+      alert(error?.response?.data?.message || error?.message || 'Cancellation could not be processed. Your appointment is unchanged.');
+      return;
     }
+    const cancelledAppointment = cancellationResult?.data;
     setAppointments((prev) =>
       prev.map((a) =>
         a.publicId === cancellingApt.publicId
-          ? { ...a, status: 'CANCELLED', cancellationReason: cancelReason || 'Cancelled by client' }
+          ? { ...a, ...cancelledAppointment, status: 'CANCELLED', cancellationReason: cancelReason || 'Cancelled by client' }
           : a
       )
     );
+    if (cancelledAppointment?.refundAmount != null) {
+      setPaymentNotice(`Appointment cancelled. Wallet refund processed: ₹${Number(cancelledAppointment.refundAmount).toLocaleString('en-IN')}.`);
+      setTimeout(() => setPaymentNotice(''), 6000);
+    }
     setCancellingApt(null);
     setCancelReason('');
   };
@@ -607,9 +629,7 @@ export const ClientDashboardPage = () => {
   const handleConfirmPayment = async (e) => {
     e?.preventDefault();
     if (!payingAppointmentModal) return;
-    const advFee = payingAppointmentModal.fee || payingAppointmentModal.service?.price || 1500;
-    const platformFee = Math.round(advFee * 0.1);
-    const totalAmount = advFee + platformFee;
+    const { totalCharge: totalAmount } = getAppointmentFeeBreakdown(payingAppointmentModal);
 
     if (walletBalance < totalAmount) {
       alert(`Insufficient wallet balance (₹${walletBalance.toLocaleString('en-IN')}). Please add funds to your wallet to continue.`);
@@ -2074,6 +2094,28 @@ export const ClientDashboardPage = () => {
               Are you sure you want to cancel your consultation with{' '}
               <span className="font-semibold text-stone-800">{cancellingApt.lawyer?.fullName}</span>?
             </p>
+            {cancellingApt.paymentStatus === 'PAID' && (() => {
+              const fees = getAppointmentFeeBreakdown(cancellingApt);
+              const scheduledStart = cancellingApt.startTime || cancellingApt.slot?.startTime;
+              const atLeastTwoHoursBefore = !scheduledStart || Date.now() <= new Date(scheduledStart).getTime() - (2 * 60 * 60 * 1000);
+              const nowDate = new Date();
+              const usedFreeThisMonth = appointments.some((a) => {
+                if (a.refundPolicyCode !== 'CLIENT_CANCEL_FREE_MONTHLY_LAWYER_FEE' || !a.cancelledAt) return false;
+                const d = new Date(a.cancelledAt);
+                return d.getUTCFullYear() === nowDate.getUTCFullYear() && d.getUTCMonth() === nowDate.getUTCMonth();
+              });
+              const estimatedRefund = atLeastTwoHoursBefore
+                ? (usedFreeThisMonth ? Math.round(fees.lawyerFee * 0.9 * 100) / 100 : fees.lawyerFee)
+                : Math.round(fees.lawyerFee * 0.8 * 100) / 100;
+              return <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-[11px] leading-relaxed text-amber-950">
+                Estimated wallet refund: <strong>₹{estimatedRefund.toLocaleString('en-IN')}</strong>. Platform fee and GST are non-refundable for client cancellations.
+                {atLeastTwoHoursBefore
+                  ? (usedFreeThisMonth
+                      ? ' Monthly free cancellation already used — 1:9 split applies (90% refunded, 10% to lawyer).'
+                      : ' Uses your 1 free monthly cancellation (100% of lawyer fee refunded).')
+                  : ' Cancellation is within 2 hours of scheduled start — 2:8 split applies (80% refunded, 20% to lawyer).'}
+              </div>;
+            })()}
 
             <form onSubmit={handleCancelSubmit} className="space-y-3">
               <div>
@@ -2113,9 +2155,7 @@ export const ClientDashboardPage = () => {
           MODAL: AUTHORIZE RETAINER & 10% PLATFORM SERVICE FEE BREAKDOWN
       ====================================================================== */}
       {payingAppointmentModal && (() => {
-        const advFee = payingAppointmentModal.service?.price || 500;
-        const platformFee = Math.round(advFee * 0.1);
-        const totalAmount = advFee + platformFee;
+        const { lawyerFee: advFee, platformFee, platformGst, totalCharge: totalAmount } = getAppointmentFeeBreakdown(payingAppointmentModal);
 
         return (
           <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
@@ -2180,6 +2220,10 @@ export const ClientDashboardPage = () => {
                   </div>
                   <span className="font-semibold text-amber-900">₹{(Number(platformFee) || 0).toLocaleString('en-IN')}</span>
                 </div>
+                <div className="flex items-center justify-between text-stone-700">
+                  <span>GST (18% on platform fee)</span>
+                  <span className="font-semibold text-stone-900">₹{platformGst.toLocaleString('en-IN')}</span>
+                </div>
                 <div className="pt-2 border-t border-stone-200 flex items-center justify-between text-sm font-bold text-stone-900">
                   <span>Total Amount Payable</span>
                   <span className="text-[var(--bg-primary)] text-base font-serif">
@@ -2187,6 +2231,10 @@ export const ClientDashboardPage = () => {
                   </span>
                 </div>
               </div>
+
+              <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-[10px] leading-relaxed text-amber-900">
+                Client cancellation ≥ 2 hours before start: 1 free cancellation per month (100% lawyer fee), then 1:9 (90% refunded, 10% lawyer). Within 2 hours: 2:8 (80% refunded, 20% lawyer). Platform fee & GST are non-refundable for client cancellations. For platform/lawyer errors, raise a concern for Admin manual full refund.
+              </p>
 
               {/* Payment Source: Retainer Wallet */}
               <div className="space-y-2 mb-5">

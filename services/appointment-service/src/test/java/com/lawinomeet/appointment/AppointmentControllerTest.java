@@ -17,19 +17,26 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.web.client.RestTemplate;
 
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -53,6 +60,9 @@ class AppointmentControllerTest {
     @Autowired
     private AppointmentService appointmentService;
 
+    @MockBean
+    private RestTemplate restTemplate;
+
     @Value("${app.jwt.secret:super-secret-jwt-key-change-this-in-production-min-256-bits-length}")
     private String jwtSecret;
 
@@ -72,6 +82,8 @@ class AppointmentControllerTest {
     void cleanup() {
         appointmentRepository.deleteAll();
         slotRepository.deleteAll();
+        when(restTemplate.postForEntity(anyString(), any(), eq(String.class)))
+                .thenReturn(ResponseEntity.ok("{\"success\":true}"));
     }
 
     @Test
@@ -436,5 +448,179 @@ class AppointmentControllerTest {
         assertThat(expiredApt.getAppointmentStatus()).isEqualTo(AppointmentStatus.EXPIRED);
         assertThat(slotRepository.findByPublicId(slotPublicId).orElseThrow().getSlotStatus())
                 .isEqualTo(SlotStatus.AVAILABLE);
+    }
+
+    private String createPaidAppointment(String lawyerId, String lawyerToken, String clientId, String clientToken,
+                                         Instant start, BigDecimal fee) throws Exception {
+        CreateSlotRequest slotReq = CreateSlotRequest.builder()
+                .startTime(start)
+                .endTime(start.plus(30, ChronoUnit.MINUTES))
+                .build();
+        MvcResult slotRes = mockMvc.perform(post("/api/availability")
+                        .header("Authorization", "Bearer " + lawyerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(slotReq)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String slotPublicId = objectMapper.readTree(slotRes.getResponse().getContentAsString())
+                .get("data").get("publicId").asText();
+
+        CreateAppointmentRequest bookReq = CreateAppointmentRequest.builder()
+                .slotPublicId(slotPublicId)
+                .consultationType(ConsultationType.ONLINE)
+                .consultationReason("Fee & cancellation policy test")
+                .fee(fee)
+                .build();
+        MvcResult aptRes = mockMvc.perform(post("/api/appointments")
+                        .header("Authorization", "Bearer " + clientToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(bookReq)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.fee", is(1000.00)))
+                .andExpect(jsonPath("$.data.platformFee", is(100.00)))
+                .andExpect(jsonPath("$.data.platformGst", is(18.00)))
+                .andExpect(jsonPath("$.data.totalCharge", is(1118.00)))
+                .andReturn();
+
+        String appointmentPublicId = objectMapper.readTree(aptRes.getResponse().getContentAsString())
+                .get("data").get("publicId").asText();
+
+        mockMvc.perform(patch("/api/appointments/" + appointmentPublicId + "/accept")
+                        .header("Authorization", "Bearer " + lawyerToken))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/appointments/" + appointmentPublicId + "/pay")
+                        .header("Authorization", "Bearer " + clientToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.appointmentStatus", is("CONFIRMED")));
+
+        return appointmentPublicId;
+    }
+
+    @Test
+    void testClientCancellationGives1FreePerMonthThen90PercentWhenPrior2Hours() throws Exception {
+        String lawyerId = UUID.randomUUID().toString();
+        String lawyerToken = createTestJwt(lawyerId, "adv_fee_1", "LAWYER");
+        String clientId = UUID.randomUUID().toString();
+        String clientToken = createTestJwt(clientId, "client_fee_1", "CLIENT");
+
+        String firstApt = createPaidAppointment(
+                lawyerId, lawyerToken, clientId, clientToken,
+                Instant.now().plus(5, ChronoUnit.HOURS).truncatedTo(ChronoUnit.SECONDS),
+                new BigDecimal("1000.00")
+        );
+
+        // 1st cancellation in the month (>= 2h before start): free cancellation (100% of lawyer fee refunded)
+        mockMvc.perform(patch("/api/appointments/" + firstApt + "/cancel")
+                        .header("Authorization", "Bearer " + clientToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("reason", "Schedule conflict"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.appointmentStatus", is("CANCELLED")))
+                .andExpect(jsonPath("$.data.refundAmount", is(1000.00)))
+                .andExpect(jsonPath("$.data.refundPolicyCode", is("CLIENT_CANCEL_FREE_MONTHLY_LAWYER_FEE")))
+                .andExpect(jsonPath("$.data.paymentStatus", is("PARTIALLY_REFUNDED")));
+
+        String secondApt = createPaidAppointment(
+                lawyerId, lawyerToken, clientId, clientToken,
+                Instant.now().plus(6, ChronoUnit.HOURS).truncatedTo(ChronoUnit.SECONDS),
+                new BigDecimal("1000.00")
+        );
+
+        // 2nd cancellation in the same month (>= 2h before start): 1:9 split (90% refunded, 10% lawyer)
+        mockMvc.perform(patch("/api/appointments/" + secondApt + "/cancel")
+                        .header("Authorization", "Bearer " + clientToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("reason", "Second reschedule"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.appointmentStatus", is("CANCELLED")))
+                .andExpect(jsonPath("$.data.refundAmount", is(900.00)))
+                .andExpect(jsonPath("$.data.refundPolicyCode", is("CLIENT_CANCEL_90_PERCENT_LAWYER_FEE")))
+                .andExpect(jsonPath("$.data.paymentStatus", is("PARTIALLY_REFUNDED")));
+    }
+
+    @Test
+    void testClientCancellationWithin2HoursGives2To8SplitAndConcernAllowsAdminFullRefund() throws Exception {
+        String lawyerId = UUID.randomUUID().toString();
+        String lawyerToken = createTestJwt(lawyerId, "adv_fee_2", "LAWYER");
+        String clientId = UUID.randomUUID().toString();
+        String clientToken = createTestJwt(clientId, "client_fee_2", "CLIENT");
+        String adminToken = createTestJwt(UUID.randomUUID().toString(), "platform_admin_2", "PLATFORM_ADMIN");
+
+        String appointmentPublicId = createPaidAppointment(
+                lawyerId, lawyerToken, clientId, clientToken,
+                Instant.now().plus(1, ChronoUnit.HOURS).truncatedTo(ChronoUnit.SECONDS),
+                new BigDecimal("1000.00")
+        );
+
+        // Within 2h: 2:8 split -> 80% of lawyer fee (800.00) refunded, 20% (200.00) retained by lawyer
+        mockMvc.perform(patch("/api/appointments/" + appointmentPublicId + "/cancel")
+                        .header("Authorization", "Bearer " + clientToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("reason", "Audio/video room failed"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.appointmentStatus", is("CANCELLED")))
+                .andExpect(jsonPath("$.data.refundAmount", is(800.00)))
+                .andExpect(jsonPath("$.data.refundPolicyCode", is("CLIENT_CANCEL_WITHIN_2_HOURS_80_PERCENT_LAWYER_FEE")))
+                .andExpect(jsonPath("$.data.paymentStatus", is("PARTIALLY_REFUNDED")));
+
+        // Client raises concern for platform/lawyer error
+        mockMvc.perform(post("/api/appointments/" + appointmentPublicId + "/refund-concern")
+                        .header("Authorization", "Bearer " + clientToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("reason", "Platform video room crashed"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.refundConcernStatus", is("PENDING")));
+
+        // Platform Admin manually initiates full refund (1118.00 total)
+        mockMvc.perform(post("/api/admin/appointments/" + appointmentPublicId + "/full-refund")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("reason", "Verified platform media outage"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.refundAmount", is(1118.00)))
+                .andExpect(jsonPath("$.data.paymentStatus", is("REFUNDED")))
+                .andExpect(jsonPath("$.data.refundConcernStatus", is("APPROVED_FULL_REFUND")))
+                .andExpect(jsonPath("$.data.refundPolicyCode", is("ADMIN_MANUAL_FULL_REFUND_CONCERN")));
+    }
+
+    @Test
+    void testLawyerAndAdminCancellationsGiveFullRefundIncludingPlatformAndGst() throws Exception {
+        String lawyerId = UUID.randomUUID().toString();
+        String lawyerToken = createTestJwt(lawyerId, "adv_fee_3", "LAWYER");
+        String clientId = UUID.randomUUID().toString();
+        String clientToken = createTestJwt(clientId, "client_fee_3", "CLIENT");
+        String adminToken = createTestJwt(UUID.randomUUID().toString(), "platform_admin", "PLATFORM_ADMIN");
+
+        String lawyerCancelApt = createPaidAppointment(
+                lawyerId, lawyerToken, clientId, clientToken,
+                Instant.now().plus(30, ChronoUnit.MINUTES).truncatedTo(ChronoUnit.SECONDS),
+                new BigDecimal("1000.00")
+        );
+
+        mockMvc.perform(patch("/api/appointments/" + lawyerCancelApt + "/cancel")
+                        .header("Authorization", "Bearer " + lawyerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("reason", "Lawyer unavailable"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.appointmentStatus", is("CANCELLED")))
+                .andExpect(jsonPath("$.data.refundAmount", is(1118.00)))
+                .andExpect(jsonPath("$.data.refundPolicyCode", is("FULL_REFUND_LAWYER_CANCELLATION")))
+                .andExpect(jsonPath("$.data.paymentStatus", is("REFUNDED")));
+
+        String adminCancelApt = createPaidAppointment(
+                lawyerId, lawyerToken, clientId, clientToken,
+                Instant.now().plus(90, ChronoUnit.MINUTES).truncatedTo(ChronoUnit.SECONDS),
+                new BigDecimal("1000.00")
+        );
+
+        mockMvc.perform(post("/api/admin/appointments/" + adminCancelApt + "/cancel")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("reason", "Platform technical issue"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status", is("CANCELLED")))
+                .andExpect(jsonPath("$.data.refundAmount", is(1118.00)))
+                .andExpect(jsonPath("$.data.refundPolicyCode", is("FULL_REFUND_PLATFORM_CANCELLATION")));
     }
 }

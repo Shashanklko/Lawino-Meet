@@ -22,10 +22,12 @@ import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestTemplate;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
@@ -39,6 +41,9 @@ public class AppointmentService {
     private final AppointmentRepository appointmentRepository;
     private final AvailabilitySlotRepository slotRepository;
     private final RestTemplate restTemplate;
+
+    private static final BigDecimal PLATFORM_FEE_RATE = new BigDecimal("0.10");
+    private static final BigDecimal PLATFORM_GST_RATE = new BigDecimal("0.18");
 
     @Value("${app.services.user-service-url:http://localhost:8082}")
     private String userServiceUrl;
@@ -172,6 +177,7 @@ public class AppointmentService {
         BigDecimal fee = request.getFee() != null && request.getFee().compareTo(BigDecimal.ZERO) > 0
                 ? request.getFee()
                 : new BigDecimal("1500.00");
+        FeeBreakdown fees = calculateFees(fee);
 
         String chamberAddr = null;
         String directions = null;
@@ -192,6 +198,9 @@ public class AppointmentService {
                 .firmPublicId(request.getFirmPublicId())
                 .serviceId(request.getServiceId())
                 .fee(fee)
+                .platformFee(fees.platformFee())
+                .platformGst(fees.platformGst())
+                .totalCharge(fees.totalCharge())
                 .slot(slot)
                 .alternativeSlotPublicId(altSlotId)
                 .preferredSlotsJson(request.getPreferredSlotsJson())
@@ -446,10 +455,10 @@ public class AppointmentService {
                     "Payment cannot be completed for appointment with status: " + appointment.getAppointmentStatus());
         }
 
-        BigDecimal fee = appointment.getFee() != null ? appointment.getFee() : new BigDecimal("1500.00");
+        FeeBreakdown fees = getOrCreateFeeBreakdown(appointment, false);
 
-        // 1. Deduct funds from Client Wallet and credit Lawyer Escrow
-        deductWalletFunds(client.getPublicId(), appointment.getLawyerUserPublicId(), fee, appointmentPublicId);
+        // Charge the quoted total, while keeping lawyer, platform, and GST portions separate.
+        deductWalletFunds(client.getPublicId(), appointment.getLawyerUserPublicId(), fees, appointmentPublicId);
 
         Instant now = Instant.now();
         appointment.setAppointmentStatus(AppointmentStatus.CONFIRMED);
@@ -482,7 +491,7 @@ public class AppointmentService {
 
         Appointment updated = appointmentRepository.save(appointment);
         log.info("Client {} verified retainer payment of ₹{} for appointment {}. Mode: {}. Status updated to CONFIRMED.",
-                client.getUsername(), fee, appointmentPublicId, appointment.getConsultationType());
+                client.getUsername(), fees.totalCharge(), appointmentPublicId, appointment.getConsultationType());
 
         // Reopen chat session in chat-service so messages are unblocked immediately
         reopenChatConversation(updated.getPublicId(), updated.getClientUserPublicId(), updated.getLawyerUserPublicId());
@@ -501,7 +510,7 @@ public class AppointmentService {
                 updated.getClientUserPublicId(),
                 "PAYMENT_DEDUCTED",
                 "Consultation Confirmed & Unlocked",
-                "Payment of ₹" + fee + " processed successfully. Your consultation chamber is now active.",
+                "Payment of ₹" + fees.totalCharge() + " processed successfully. Your consultation chamber is now active.",
                 appointmentPublicId
         );
 
@@ -578,9 +587,61 @@ public class AppointmentService {
         appointment.setCancellationReason(request != null ? request.getReason() : null);
 
         if ("PAID".equalsIgnoreCase(appointment.getPaymentStatus())) {
-            BigDecimal fee = appointment.getFee() != null ? appointment.getFee() : new BigDecimal("1500.00");
-            refundWalletFunds(appointment.getClientUserPublicId(), appointment.getLawyerUserPublicId(), fee, appointmentPublicId);
-            appointment.setPaymentStatus("REFUNDED");
+            FeeBreakdown fees = getOrCreateFeeBreakdown(appointment, true);
+            BigDecimal refundAmount;
+            BigDecimal lawyerRetained;
+            BigDecimal platformRetained;
+            BigDecimal gstRetained;
+            String refundPolicy;
+
+            if (isClient) {
+                Instant scheduledStart = appointment.getStartTime() != null
+                        ? appointment.getStartTime()
+                        : appointment.getSlot() != null ? appointment.getSlot().getStartTime() : null;
+                boolean atLeastTwoHoursBefore = scheduledStart == null ||
+                        !now.isAfter(scheduledStart.minus(2, ChronoUnit.HOURS));
+                if (atLeastTwoHoursBefore) {
+                    Instant startOfMonth = LocalDate.now(ZoneOffset.UTC).withDayOfMonth(1)
+                            .atStartOfDay().toInstant(ZoneOffset.UTC);
+                    long usedFreeThisMonth = appointmentRepository.countClientCancellationsByPolicySince(
+                            appointment.getClientUserPublicId(),
+                            "CLIENT_CANCEL_FREE_MONTHLY_LAWYER_FEE",
+                            startOfMonth);
+                    if (usedFreeThisMonth == 0) {
+                        // 1 free cancellation per month (>= 2h before start): 100% of lawyer fee refunded; platform + GST non-refundable.
+                        refundAmount = fees.lawyerFee();
+                        lawyerRetained = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+                        refundPolicy = "CLIENT_CANCEL_FREE_MONTHLY_LAWYER_FEE";
+                    } else {
+                        // Subsequent >= 2h cancellations in same month: 1:9 split (10% lawyer, 90% refunded to client).
+                        refundAmount = fees.lawyerFee().multiply(new BigDecimal("0.90")).setScale(2, RoundingMode.HALF_UP);
+                        lawyerRetained = fees.lawyerFee().subtract(refundAmount);
+                        refundPolicy = "CLIENT_CANCEL_90_PERCENT_LAWYER_FEE";
+                    }
+                } else {
+                    // Within 2 hours of meeting start: 2:8 split (20% lawyer, 80% refunded to client).
+                    refundAmount = fees.lawyerFee().multiply(new BigDecimal("0.80")).setScale(2, RoundingMode.HALF_UP);
+                    lawyerRetained = fees.lawyerFee().subtract(refundAmount);
+                    refundPolicy = "CLIENT_CANCEL_WITHIN_2_HOURS_80_PERCENT_LAWYER_FEE";
+                }
+                platformRetained = fees.platformFee();
+                gstRetained = fees.platformGst();
+            } else {
+                // Lawyer-initiated or Platform Admin cancellation is treated as service-side fault.
+                refundAmount = fees.totalCharge();
+                lawyerRetained = BigDecimal.ZERO;
+                platformRetained = BigDecimal.ZERO;
+                gstRetained = BigDecimal.ZERO;
+                refundPolicy = isLawyer ? "FULL_REFUND_LAWYER_CANCELLATION" : "FULL_REFUND_PLATFORM_CANCELLATION";
+            }
+
+            refundWalletFunds(appointment.getClientUserPublicId(), appointment.getLawyerUserPublicId(),
+                    fees, refundAmount, lawyerRetained, platformRetained, gstRetained, appointmentPublicId);
+            appointment.setRefundAmount(refundAmount);
+            appointment.setRefundProcessedAt(now);
+            appointment.setRefundPolicyCode(refundPolicy);
+            appointment.setPaymentStatus(refundAmount.compareTo(fees.totalCharge()) == 0
+                    ? "REFUNDED" : refundAmount.signum() > 0 ? "PARTIALLY_REFUNDED" : "CANCELLED_NO_REFUND");
         }
 
         // Release slot if future
@@ -596,6 +657,117 @@ public class AppointmentService {
 
         Appointment updated = appointmentRepository.save(appointment);
         log.info("User {} cancelled appointment {}", principal.getUsername(), appointmentPublicId);
+        return AppointmentResponse.fromEntity(updated);
+    }
+
+    @Transactional
+    public AppointmentResponse raiseRefundConcern(UserPrincipal client, String appointmentPublicId, String reason) {
+        Appointment appointment = getAppointmentOrThrow(appointmentPublicId);
+
+        if (!appointment.getClientUserPublicId().equals(client.getPublicId())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN",
+                    "Only the assigned client can raise a refund concern for this appointment.");
+        }
+
+        String payStatus = appointment.getPaymentStatus();
+        if (!"PAID".equalsIgnoreCase(payStatus)
+                && !"PARTIALLY_REFUNDED".equalsIgnoreCase(payStatus)
+                && !"CANCELLED_NO_REFUND".equalsIgnoreCase(payStatus)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "NOT_ELIGIBLE_FOR_CONCERN",
+                    "Refund concern can only be raised for paid appointments.");
+        }
+
+        if ("APPROVED_FULL_REFUND".equalsIgnoreCase(appointment.getRefundConcernStatus())
+                || "REFUNDED".equalsIgnoreCase(payStatus)) {
+            throw new ApiException(HttpStatus.CONFLICT, "ALREADY_REFUNDED",
+                    "This appointment has already received a full refund.");
+        }
+
+        if (reason == null || reason.isBlank()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "REASON_REQUIRED",
+                    "Please describe the platform or lawyer issue to raise a refund concern.");
+        }
+
+        appointment.setRefundConcernStatus("PENDING");
+        appointment.setRefundConcernReason(reason.trim().length() > 500 ? reason.trim().substring(0, 500) : reason.trim());
+        appointment.setRefundConcernRaisedAt(Instant.now());
+
+        Appointment saved = appointmentRepository.save(appointment);
+        log.info("Client {} raised refund concern for appointment {}", client.getUsername(), appointmentPublicId);
+        return AppointmentResponse.fromEntity(saved);
+    }
+
+    @Transactional
+    public AppointmentResponse adminManualFullRefund(UserPrincipal admin, String appointmentPublicId, String reason) {
+        Appointment appointment = getAppointmentOrThrow(appointmentPublicId);
+
+        String payStatus = appointment.getPaymentStatus();
+        if ("UNPAID".equalsIgnoreCase(payStatus)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "UNPAID_APPOINTMENT",
+                    "Cannot issue a refund for an unpaid appointment.");
+        }
+        if ("REFUNDED".equalsIgnoreCase(payStatus)) {
+            throw new ApiException(HttpStatus.CONFLICT, "ALREADY_FULLY_REFUNDED",
+                    "This appointment has already been fully refunded.");
+        }
+
+        Instant now = Instant.now();
+        FeeBreakdown fees = getOrCreateFeeBreakdown(appointment, true);
+        BigDecimal alreadyRefunded = appointment.getRefundAmount() != null
+                ? appointment.getRefundAmount()
+                : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal remaining = fees.totalCharge().subtract(alreadyRefunded);
+
+        if (remaining.signum() > 0) {
+            if (alreadyRefunded.signum() == 0 && !"SETTLED".equalsIgnoreCase(appointment.getSettlementStatus())) {
+                refundWalletFunds(appointment.getClientUserPublicId(), appointment.getLawyerUserPublicId(),
+                        fees, fees.totalCharge(), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, appointmentPublicId);
+            } else {
+                adminRefundTopUpWallet(appointment.getClientUserPublicId(), remaining, appointmentPublicId, reason);
+            }
+        }
+
+        if (appointment.getAppointmentStatus() != AppointmentStatus.COMPLETED
+                && appointment.getAppointmentStatus() != AppointmentStatus.CANCELLED) {
+            appointment.setAppointmentStatus(AppointmentStatus.CANCELLED);
+            appointment.setCancelledAt(now);
+            appointment.setCancellationReason(reason != null && !reason.isBlank()
+                    ? reason
+                    : "Full refund issued manually by Platform Admin.");
+            if (appointment.getSlot() != null) {
+                if (appointment.getSlot().getStartTime().isAfter(now)) {
+                    slotRepository.updateSlotStatusById(appointment.getSlot().getId(), SlotStatus.AVAILABLE, now);
+                    appointment.getSlot().setSlotStatus(SlotStatus.AVAILABLE);
+                } else {
+                    slotRepository.updateSlotStatusById(appointment.getSlot().getId(), SlotStatus.BLOCKED, now);
+                    appointment.getSlot().setSlotStatus(SlotStatus.BLOCKED);
+                }
+            }
+        }
+
+        appointment.setRefundAmount(fees.totalCharge());
+        appointment.setRefundProcessedAt(now);
+        appointment.setRefundPolicyCode("ADMIN_MANUAL_FULL_REFUND_CONCERN");
+        appointment.setPaymentStatus("REFUNDED");
+        appointment.setRefundConcernStatus("APPROVED_FULL_REFUND");
+        appointment.setRefundConcernNotes(reason != null && !reason.isBlank()
+                ? (reason.trim().length() > 500 ? reason.trim().substring(0, 500) : reason.trim())
+                : "Full refund approved by Platform Admin");
+
+        Appointment updated = appointmentRepository.save(appointment);
+        log.info("Admin {} issued manual full refund of ₹{} (additional ₹{}) for appointment {}",
+                admin != null ? admin.getUsername() : "admin", fees.totalCharge(), remaining, appointmentPublicId);
+
+        dispatchNotification(
+                updated.getClientUserPublicId(),
+                "PAYMENT_REFUNDED",
+                "Full Refund Approved",
+                "Platform Admin approved your refund concern for consultation #"
+                        + appointmentPublicId.substring(0, Math.min(8, appointmentPublicId.length()))
+                        + ". Total refunded: ₹" + fees.totalCharge() + ".",
+                appointmentPublicId
+        );
+
         return AppointmentResponse.fromEntity(updated);
     }
 
@@ -659,14 +831,14 @@ public class AppointmentService {
         appointment.setCompletedAt(now);
 
         // Settle funds to lawyer and release client escrow
-        BigDecimal fee = appointment.getFee() != null ? appointment.getFee() : new BigDecimal("1500.00");
-        settleWalletFunds(appointment.getLawyerUserPublicId(), appointment.getClientUserPublicId(), fee, appointmentPublicId);
+        FeeBreakdown fees = getOrCreateFeeBreakdown(appointment, true);
+        settleWalletFunds(appointment.getLawyerUserPublicId(), appointment.getClientUserPublicId(), fees, appointmentPublicId);
         appointment.setSettledAt(now);
         appointment.setSettlementStatus("SETTLED");
 
         Appointment updated = appointmentRepository.save(appointment);
         log.info("Client {} confirmed completion for appointment {}. Fee ₹{} settled to counsel.",
-                client.getUsername(), appointmentPublicId, fee);
+                client.getUsername(), appointmentPublicId, fees.lawyerFee());
 
         closeChatConversation(appointmentPublicId);
 
@@ -674,7 +846,7 @@ public class AppointmentService {
                 appointment.getLawyerUserPublicId(),
                 "APPOINTMENT_COMPLETED",
                 "Consultation Confirmed & Settled",
-                "Client has confirmed completion for consultation #" + appointmentPublicId.substring(0, 8) + ". Fee of ₹" + fee + " has been settled to your wallet.",
+                "Client has confirmed completion for consultation #" + appointmentPublicId.substring(0, 8) + ". Lawyer fee of ₹" + fees.lawyerFee() + " has been settled to your wallet.",
                 appointmentPublicId
         );
 
@@ -742,12 +914,12 @@ public class AppointmentService {
         int count = 0;
         for (Appointment apt : overdue) {
             try {
+                FeeBreakdown fees = getOrCreateFeeBreakdown(apt, true);
                 apt.setAppointmentStatus(AppointmentStatus.COMPLETED);
                 apt.setCompletedAt(now);
                 apt.setClientConfirmedAt(now);
 
-                BigDecimal fee = apt.getFee() != null ? apt.getFee() : new BigDecimal("1500.00");
-                settleWalletFunds(apt.getLawyerUserPublicId(), apt.getClientUserPublicId(), fee, apt.getPublicId());
+                settleWalletFunds(apt.getLawyerUserPublicId(), apt.getClientUserPublicId(), fees, apt.getPublicId());
                 apt.setSettledAt(now);
                 apt.setSettlementStatus("SETTLED");
 
@@ -755,13 +927,13 @@ public class AppointmentService {
                 closeChatConversation(apt.getPublicId());
                 count++;
                 log.info("Auto-confirmed overdue appointment {} after 24h client silence. Settled ₹{} to lawyer.",
-                        apt.getPublicId(), fee);
+                        apt.getPublicId(), fees.lawyerFee());
 
                 dispatchNotification(
                         apt.getLawyerUserPublicId(),
                         "APPOINTMENT_COMPLETED",
                         "Consultation Auto-Settled (24h Window)",
-                        "Consultation #" + apt.getPublicId().substring(0, 8) + " has been auto-confirmed after 24 hours. Fee of ₹" + fee + " settled to your wallet.",
+                        "Consultation #" + apt.getPublicId().substring(0, 8) + " has been auto-confirmed after 24 hours. Lawyer fee of ₹" + fees.lawyerFee() + " settled to your wallet.",
                         apt.getPublicId()
                 );
             } catch (Exception e) {
@@ -771,12 +943,43 @@ public class AppointmentService {
         return count;
     }
 
-    private void deductWalletFunds(String clientUserPublicId, String lawyerUserPublicId, BigDecimal amount, String appointmentPublicId) {
+    private FeeBreakdown getOrCreateFeeBreakdown(Appointment appointment, boolean alreadyPaid) {
+        BigDecimal lawyerFee = appointment.getFee() != null ? appointment.getFee().setScale(2, RoundingMode.HALF_UP) : new BigDecimal("1500.00");
+        FeeBreakdown fees;
+        if (appointment.getPlatformFee() != null && appointment.getPlatformGst() != null && appointment.getTotalCharge() != null) {
+            fees = new FeeBreakdown(lawyerFee, appointment.getPlatformFee(), appointment.getPlatformGst(), appointment.getTotalCharge());
+        } else if (alreadyPaid && appointment.getTotalCharge() == null) {
+            // Legacy payments charged only the lawyer fee; don't invent amounts that were never collected.
+            fees = new FeeBreakdown(lawyerFee, BigDecimal.ZERO.setScale(2), BigDecimal.ZERO.setScale(2), lawyerFee);
+        } else {
+            fees = calculateFees(lawyerFee);
+        }
+        appointment.setFee(fees.lawyerFee());
+        appointment.setPlatformFee(fees.platformFee());
+        appointment.setPlatformGst(fees.platformGst());
+        appointment.setTotalCharge(fees.totalCharge());
+        return fees;
+    }
+
+    private FeeBreakdown calculateFees(BigDecimal lawyerFee) {
+        BigDecimal base = lawyerFee.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal platformFee = base.multiply(PLATFORM_FEE_RATE).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal gst = platformFee.multiply(PLATFORM_GST_RATE).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal total = base.add(platformFee).add(gst).setScale(2, RoundingMode.HALF_UP);
+        return new FeeBreakdown(base, platformFee, gst, total);
+    }
+
+    private record FeeBreakdown(BigDecimal lawyerFee, BigDecimal platformFee, BigDecimal platformGst, BigDecimal totalCharge) {}
+
+    private void deductWalletFunds(String clientUserPublicId, String lawyerUserPublicId, FeeBreakdown fees, String appointmentPublicId) {
         try {
             Map<String, Object> req = new HashMap<>();
             req.put("clientUserPublicId", clientUserPublicId);
             req.put("lawyerUserPublicId", lawyerUserPublicId);
-            req.put("amount", amount);
+            req.put("amount", fees.totalCharge());
+            req.put("lawyerFee", fees.lawyerFee());
+            req.put("platformFee", fees.platformFee());
+            req.put("gstAmount", fees.platformGst());
             req.put("appointmentPublicId", appointmentPublicId);
             req.put("description", "Retainer payment for consultation #" + appointmentPublicId.substring(0, Math.min(8, appointmentPublicId.length())));
 
@@ -786,7 +989,7 @@ public class AppointmentService {
 
             restTemplate.postForEntity(userServiceUrl + "/api/wallet/deduct-appointment", entity, String.class);
             log.info("Successfully deducted ₹{} from wallet of client {} for appointment {}",
-                    amount, clientUserPublicId, appointmentPublicId);
+                    fees.totalCharge(), clientUserPublicId, appointmentPublicId);
         } catch (HttpClientErrorException.BadRequest e) {
             String errorMsg = e.getResponseBodyAsString();
             if (errorMsg.contains("INSUFFICIENT_WALLET_BALANCE") || errorMsg.contains("Insufficient wallet balance")) {
@@ -797,19 +1000,22 @@ public class AppointmentService {
         } catch (HttpStatusCodeException e) {
             throw new ApiException(HttpStatus.valueOf(e.getStatusCode().value()), "WALLET_SERVICE_ERROR", "Wallet payment deduction failed: " + e.getResponseBodyAsString());
         } catch (ResourceAccessException e) {
-            log.warn("Wallet service unreachable at {} (proceeding in test/isolated mode): {}", userServiceUrl, e.getMessage());
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "WALLET_SERVICE_UNAVAILABLE", "Payment service is temporarily unavailable. No payment was taken.");
         } catch (Exception e) {
             log.error("Unexpected error during wallet deduction: {}", e.getMessage(), e);
             throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "WALLET_ERROR", "Unexpected error processing wallet payment: " + e.getMessage());
         }
     }
 
-    private void settleWalletFunds(String lawyerUserPublicId, String clientUserPublicId, BigDecimal amount, String appointmentPublicId) {
+    private void settleWalletFunds(String lawyerUserPublicId, String clientUserPublicId, FeeBreakdown fees, String appointmentPublicId) {
         try {
             Map<String, Object> req = new HashMap<>();
             req.put("lawyerUserPublicId", lawyerUserPublicId);
             req.put("clientUserPublicId", clientUserPublicId);
-            req.put("amount", amount);
+            req.put("amount", fees.totalCharge());
+            req.put("lawyerFee", fees.lawyerFee());
+            req.put("platformFee", fees.platformFee());
+            req.put("gstAmount", fees.platformGst());
             req.put("appointmentPublicId", appointmentPublicId);
             req.put("description", "Settlement fee released for consultation #" + appointmentPublicId.substring(0, Math.min(8, appointmentPublicId.length())));
 
@@ -819,22 +1025,32 @@ public class AppointmentService {
 
             restTemplate.postForEntity(userServiceUrl + "/api/wallet/settle-appointment", entity, String.class);
             log.info("Successfully settled ₹{} to wallet of lawyer {} for appointment {}",
-                    amount, lawyerUserPublicId, appointmentPublicId);
+                    fees.lawyerFee(), lawyerUserPublicId, appointmentPublicId);
         } catch (HttpStatusCodeException e) {
             throw new ApiException(HttpStatus.valueOf(e.getStatusCode().value()), "SETTLEMENT_ERROR", "Wallet settlement failed: " + e.getResponseBodyAsString());
         } catch (ResourceAccessException e) {
-            log.warn("Wallet settlement call skipped because user-service is unreachable ({}): {}", userServiceUrl, e.getMessage());
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "WALLET_SERVICE_UNAVAILABLE", "Settlement service is temporarily unavailable.");
         } catch (Exception e) {
             log.error("Wallet settlement error: {}", e.getMessage(), e);
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "SETTLEMENT_ERROR", "Unable to settle appointment funds.");
         }
     }
 
-    private void refundWalletFunds(String clientUserPublicId, String lawyerUserPublicId, BigDecimal amount, String appointmentPublicId) {
+    private void refundWalletFunds(String clientUserPublicId, String lawyerUserPublicId, FeeBreakdown fees,
+                                   BigDecimal refundAmount, BigDecimal lawyerRetained, BigDecimal platformRetained,
+                                   BigDecimal gstRetained, String appointmentPublicId) {
         try {
             Map<String, Object> req = new HashMap<>();
             req.put("clientUserPublicId", clientUserPublicId);
             req.put("lawyerUserPublicId", lawyerUserPublicId);
-            req.put("amount", amount);
+            req.put("amount", refundAmount);
+            req.put("chargedAmount", fees.totalCharge());
+            req.put("lawyerFee", fees.lawyerFee());
+            req.put("platformFee", fees.platformFee());
+            req.put("gstAmount", fees.platformGst());
+            req.put("lawyerRetainedAmount", lawyerRetained);
+            req.put("platformFeeRetainedAmount", platformRetained);
+            req.put("gstRetainedAmount", gstRetained);
             req.put("appointmentPublicId", appointmentPublicId);
             req.put("description", "Refund for cancelled consultation #" + appointmentPublicId.substring(0, Math.min(8, appointmentPublicId.length())));
 
@@ -844,9 +1060,31 @@ public class AppointmentService {
 
             restTemplate.postForEntity(userServiceUrl + "/api/wallet/refund-appointment", entity, String.class);
             log.info("Successfully refunded ₹{} to wallet of client {} for appointment {}",
-                    amount, clientUserPublicId, appointmentPublicId);
+                    refundAmount, clientUserPublicId, appointmentPublicId);
         } catch (Exception e) {
             log.error("Wallet refund error: {}", e.getMessage(), e);
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "REFUND_ERROR", "Unable to process cancellation refund.");
+        }
+    }
+
+    private void adminRefundTopUpWallet(String clientUserPublicId, BigDecimal amount, String appointmentPublicId, String reason) {
+        try {
+            Map<String, Object> req = new HashMap<>();
+            req.put("clientUserPublicId", clientUserPublicId);
+            req.put("amount", amount);
+            req.put("appointmentPublicId", appointmentPublicId);
+            req.put("description", reason != null && !reason.isBlank()
+                    ? "Admin manual full refund: " + reason
+                    : "Admin manual full refund for consultation #" + appointmentPublicId.substring(0, Math.min(8, appointmentPublicId.length())));
+
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_JSON);
+            HttpEntity<Map<String, Object>> entity = new HttpEntity<>(req, headers);
+
+            restTemplate.postForEntity(userServiceUrl + "/api/wallet/admin-refund-topup", entity, String.class);
+        } catch (Exception e) {
+            log.error("Admin manual refund top-up error: {}", e.getMessage(), e);
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "REFUND_ERROR", "Unable to credit manual full refund.");
         }
     }
 

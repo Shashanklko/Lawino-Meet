@@ -28,8 +28,6 @@ import {
   ChevronRight,
   Briefcase,
   Layers,
-  Mail,
-  Phone,
   FileText,
   Shield,
   Info,
@@ -582,13 +580,7 @@ export const LawyerDashboardPage = () => {
                                   </div>
                                   <div className="flex items-center space-x-3 text-stone-500 text-[11px] font-sans mt-1">
                                     <span className="flex items-center space-x-1">
-                                      <Mail className="w-3 h-3 text-stone-400" />
-                                      <span>{apt.client?.email}</span>
-                                    </span>
-                                    <span className="text-stone-300">•</span>
-                                    <span className="flex items-center space-x-1 font-mono">
-                                      <Phone className="w-3 h-3 text-stone-400" />
-                                      <span>{apt.client?.phone || '+91 98102 33491'}</span>
+                                      <span className="font-mono">@{apt.client?.username || apt.clientUsername || 'username unavailable'}</span>
                                     </span>
                                   </div>
                                 </div>

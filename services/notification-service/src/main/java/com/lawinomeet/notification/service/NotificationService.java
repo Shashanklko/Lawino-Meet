@@ -46,8 +46,9 @@ public class NotificationService {
         return NotificationResponse.fromEntity(saved);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public List<NotificationResponse> getMyNotifications(String recipientPublicId, int page, int size) {
+        clearNotificationsOlderThanMonth(recipientPublicId);
         if (size > 0) {
             Pageable pageable = PageRequest.of(Math.max(0, page), size);
             Page<Notification> pageResult = notificationRepository
@@ -64,6 +65,14 @@ public class NotificationService {
     public UnreadCountResponse getUnreadCount(String recipientPublicId) {
         long count = notificationRepository.countByRecipientUserPublicIdAndIsReadFalse(recipientPublicId);
         return UnreadCountResponse.builder().unreadCount(count).build();
+    }
+
+    private void clearNotificationsOlderThanMonth(String recipientPublicId) {
+        Instant cutoff = Instant.now().minus(java.time.Duration.ofDays(30));
+        int deleted = notificationRepository.deleteByRecipientUserPublicIdAndCreatedAtBefore(recipientPublicId, cutoff);
+        if (deleted > 0) {
+            log.info("Removed {} notifications older than 30 days for user {}", deleted, recipientPublicId);
+        }
     }
 
     @Transactional

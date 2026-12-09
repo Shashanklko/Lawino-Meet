@@ -7,6 +7,7 @@ import {
   Send,
   Paperclip,
   CheckCheck,
+  Check,
   ShieldCheck,
   Lock,
   ArrowLeft,
@@ -56,6 +57,8 @@ export const MessagesPage = () => {
     conversations,
     activeConversation,
     messages,
+    typingUser,
+    sendTyping,
     sendMessage,
     deleteMessage,
     sendAttachment,
@@ -81,6 +84,7 @@ export const MessagesPage = () => {
   const [isSendingMessage, setIsSendingMessage] = useState(false);
   const messagesEndRef = useRef(null);
   const fileInputRef = useRef(null);
+  const typingTimerRef = useRef(null);
   const navigate = useNavigate();
 
   // Deduplicate messages by publicId or identical sender + content within 2.5s window
@@ -762,6 +766,12 @@ export const MessagesPage = () => {
                     </p>
                   </div>
 
+                  {typingUser && typingUser.userPublicId !== user?.publicId && (
+                    <div className="text-xs text-stone-500 italic px-2" aria-live="polite">
+                      {activeConversation?.targetUser?.fullName || 'The other person'} is typing…
+                    </div>
+                  )}
+
                   {displayMessages.map((m) => {
                     const isMe =
                       m.senderPublicId === user?.publicId ||
@@ -872,7 +882,7 @@ export const MessagesPage = () => {
                                   );
                                 })()}
 
-                                {m.content && (
+                                {m.content && !(m.attachmentUrl && (m.content === `[Document: ${m.attachmentName}]` || m.content === m.attachmentName)) && (
                                   <p className="leading-relaxed whitespace-pre-wrap font-sans">{m.content}</p>
                                 )}
                                 {!m.content && m.text && (
@@ -915,6 +925,11 @@ export const MessagesPage = () => {
                           {m.createdAt
                             ? new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
                             : m.time || 'Just now'}
+                          {isMe && !isDeleted && (m.isRead
+                            ? <CheckCheck className="inline ml-1 w-3.5 h-3.5 text-sky-500 align-middle" aria-label="Read" />
+                            : m.publicId && !m.publicId.startsWith('msg-local-')
+                              ? <CheckCheck className="inline ml-1 w-3.5 h-3.5 text-stone-400 align-middle" aria-label="Delivered" />
+                              : <Check className="inline ml-1 w-3.5 h-3.5 text-stone-400 align-middle" aria-label="Sent" />)}
                         </span>
                       </div>
                     );
@@ -1045,7 +1060,13 @@ export const MessagesPage = () => {
                       <input
                         type="text"
                         value={inputText}
-                        onChange={(e) => setInputText(e.target.value)}
+                        onChange={(e) => {
+                          const value = e.target.value;
+                          setInputText(value);
+                          sendTyping(Boolean(value.trim()));
+                          window.clearTimeout(typingTimerRef.current);
+                          if (value.trim()) typingTimerRef.current = window.setTimeout(() => sendTyping(false), 1200);
+                        }}
                         placeholder={isUploadingFile ? 'Uploading document...' : 'Type message or legal query...'}
                         disabled={isUploadingFile}
                         className="flex-1 bg-[var(--bg-cream-soft)] border border-stone-200 rounded-xl px-3 sm:px-4 py-2 sm:py-2.5 text-xs text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-[var(--bg-primary)] focus:bg-white transition min-w-0"

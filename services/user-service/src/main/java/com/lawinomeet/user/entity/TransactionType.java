@@ -6,5 +6,9 @@ public enum TransactionType {
     ESCROW_HOLD,
     ESCROW_RELEASE,
     WITHDRAWAL,
-    REFUND
+    REFUND,
+    PLATFORM_FEE,
+    GST_COLLECTION,
+    GST_LIABILITY,
+    CANCELLATION_FEE
 }

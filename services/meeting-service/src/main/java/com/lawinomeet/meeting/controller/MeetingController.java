@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -42,6 +43,14 @@ public class MeetingController {
             @PathVariable String appointmentPublicId) {
         MeetingRoomResponse response = meetingService.getRoomByAppointment(principal, appointmentPublicId);
         return ResponseEntity.ok(ApiResponse.ok("Meeting room retrieved for appointment", response));
+    }
+
+    @GetMapping("/admin/appointments/{appointmentPublicId}/audit")
+    @PreAuthorize("hasRole('PLATFORM_ADMIN')")
+    public ResponseEntity<ApiResponse<AdminMeetingAuditResponse>> getAdminMeetingAudit(
+            @PathVariable String appointmentPublicId) {
+        AdminMeetingAuditResponse response = meetingService.getAdminMeetingAudit(appointmentPublicId);
+        return ResponseEntity.ok(ApiResponse.ok("Meeting audit retrieved", response));
     }
 
     @PostMapping("/rooms/{roomPublicId}/join")

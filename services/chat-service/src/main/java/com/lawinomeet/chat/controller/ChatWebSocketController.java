@@ -39,4 +39,13 @@ public class ChatWebSocketController {
             log.error("Error persisting and routing WebSocket chat message: {}", e.getMessage(), e);
         }
     }
+
+    @MessageMapping("/chat.typing")
+    public void handleTyping(@Payload Map<String, Object> payload, Principal principal) {
+        if (!(principal instanceof UserPrincipal userPrincipal)) return;
+        Object id = payload.get("conversationPublicId");
+        if (id instanceof String conversationPublicId && !conversationPublicId.isBlank()) {
+            chatService.publishTyping(userPrincipal, conversationPublicId, Boolean.TRUE.equals(payload.get("typing")));
+        }
+    }
 }

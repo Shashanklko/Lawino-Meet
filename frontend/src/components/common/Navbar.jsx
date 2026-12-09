@@ -24,7 +24,7 @@ export const Navbar = () => {
   const { user, isAuthenticated, logout } = useAuth();
   const { t } = useLanguage();
   const { notifications, unreadCount, markAsRead, markAllAsRead } = useNotifications();
-  const { unreadTotal, setIsDrawerOpen } = useChat();
+  const { unreadTotal } = useChat();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notificationBoxOpen, setNotificationBoxOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -148,7 +148,7 @@ export const Navbar = () => {
               <>
                 {/* Messages Button */}
                 <button
-                  onClick={() => setIsDrawerOpen((prev) => !prev)}
+                  onClick={() => navigate('/messages')}
                   className="relative p-2 rounded-xl text-[#524B47] hover:text-[#831826] hover:bg-[#831826]/10 transition"
                   title="Messages"
                 >

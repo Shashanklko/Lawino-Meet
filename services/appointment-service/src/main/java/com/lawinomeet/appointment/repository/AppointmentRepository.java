@@ -31,6 +31,14 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
 
     List<Appointment> findByAppointmentStatusAndAutoReleaseAtBefore(AppointmentStatus status, Instant autoReleaseDeadline);
 
+    @Query("SELECT COUNT(a) FROM Appointment a " +
+           "WHERE a.clientUserPublicId = :clientId " +
+           "AND a.refundPolicyCode = :policyCode " +
+           "AND a.cancelledAt >= :since")
+    long countClientCancellationsByPolicySince(@Param("clientId") String clientId,
+                                               @Param("policyCode") String policyCode,
+                                               @Param("since") Instant since);
+
     @Query("SELECT COUNT(a) > 0 FROM Appointment a " +
            "WHERE a.lawyerUserPublicId = :lawyerId " +
            "AND a.appointmentStatus IN (com.lawinomeet.appointment.entity.AppointmentStatus.PENDING, " +

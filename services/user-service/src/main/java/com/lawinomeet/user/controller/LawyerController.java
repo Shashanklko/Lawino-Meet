@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.Map;
+import java.io.IOException;
 
 @RestController
 @RequestMapping("/api/lawyers")
@@ -69,9 +70,23 @@ public class LawyerController {
     public ResponseEntity<ApiResponse<Map<String, String>>> uploadProfilePhoto(
             @AuthenticationPrincipal UserPrincipal principal,
             @RequestParam("file") MultipartFile file) {
-        String url = storageService.storeProfilePhoto(file, principal.getPublicId());
+        String url = storageService.storeLawyerProfilePhoto(file, principal.getPublicId());
         lawyerService.updateProfilePhoto(principal.getPublicId(), url);
         return ResponseEntity.ok(ApiResponse.ok("Profile photo uploaded successfully", Map.of("profileImageUrl", url)));
+    }
+
+    @GetMapping(value = "/profile-photos/{userPublicId}/{fileName}")
+    public ResponseEntity<byte[]> getProfilePhoto(@PathVariable String userPublicId, @PathVariable String fileName) {
+        try {
+            byte[] image = storageService.readLawyerProfilePhoto(userPublicId, fileName);
+            String lower = fileName.toLowerCase();
+            MediaType type = lower.endsWith(".png") ? MediaType.IMAGE_PNG
+                    : lower.endsWith(".webp") ? MediaType.parseMediaType("image/webp") : MediaType.IMAGE_JPEG;
+            return ResponseEntity.ok().contentType(type).cacheControl(org.springframework.http.CacheControl.maxAge(java.time.Duration.ofDays(7)))
+                    .body(image);
+        } catch (IOException e) {
+            return ResponseEntity.notFound().build();
+        }
     }
 
     @PatchMapping("/messaging-setting")
