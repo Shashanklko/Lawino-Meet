@@ -346,7 +346,7 @@ export const AdminSettingsPage = () => {
               </label>
               <input
                 type="number"
-                min="1"
+                min="100"
                 step="50"
                 value={minWithdrawal}
                 onChange={(e) => setMinWithdrawal(e.target.value)}
