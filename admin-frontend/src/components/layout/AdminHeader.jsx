@@ -44,7 +44,7 @@ export const AdminHeader = ({ selectedDateFilter, onDateFilterChange }) => {
 
   useEffect(() => {
     loadNotifications();
-    const timer = setInterval(loadNotifications, 30000);
+    const timer = setInterval(loadNotifications, 10000);
     return () => clearInterval(timer);
   }, []);
 
@@ -197,6 +197,10 @@ export const AdminHeader = ({ selectedDateFilter, onDateFilterChange }) => {
                             await adminApi.markNotificationRead(n.publicId);
                             loadNotifications();
                           }
+                          setNotificationOpen(false);
+                          if (n.notificationType === 'WITHDRAWAL_REQUESTED') navigate('/withdrawals');
+                          else if (n.referenceType === 'LAWYER_PROFILE') navigate('/advocates');
+                          else if (n.referenceType === 'APPOINTMENT') navigate('/appointments');
                         }}
                         className={`p-2 rounded-lg border space-y-0.5 cursor-pointer transition ${
                           isRead
@@ -215,6 +219,15 @@ export const AdminHeader = ({ selectedDateFilter, onDateFilterChange }) => {
                     );
                   })
                 )}
+              </div>
+              <div className="border-t border-stone-800 pt-2 text-center">
+                <Link
+                  to="/notifications"
+                  onClick={() => setNotificationOpen(false)}
+                  className="text-[11px] font-semibold text-amber-400 hover:underline"
+                >
+                  Open Dedicated Notifications Page →
+                </Link>
               </div>
             </div>
           )}

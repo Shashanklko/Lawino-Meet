@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -19,10 +19,23 @@ import {
 } from 'lucide-react';
 import { checkAdminPermission, ADMIN_PERMISSIONS } from '../../utils/adminPermissions';
 import { useAdminAuth } from '../../context/AdminAuthContext';
+import { adminApi } from '../../api/adminApi';
 
 export const AdminSidebar = () => {
   const { adminUser, adminSubRole } = useAdminAuth();
   const perms = adminUser?.customPermissions || {};
+  const [counts, setCounts] = useState({ pendingAdvocates: 0, pendingWithdrawals: 0 });
+
+  useEffect(() => {
+    adminApi.getOverviewStats().then((res) => {
+      if (res?.data) {
+        setCounts({
+          pendingAdvocates: Number(res.data.pendingAdvocateVerification) || 0,
+          pendingWithdrawals: Number(res.data.pendingWithdrawals) || 0,
+        });
+      }
+    }).catch(() => {});
+  }, []);
 
   const navItems = [
     {
@@ -51,7 +64,7 @@ export const AdminSidebar = () => {
       to: '/advocates',
       label: 'Lawyers & Advocates',
       icon: Scale,
-      badge: '2 Pending',
+      badge: counts.pendingAdvocates > 0 ? `${counts.pendingAdvocates} Pending` : null,
       badgeColor: 'bg-amber-900/60 text-amber-300 border-amber-700/60',
       permission: ADMIN_PERMISSIONS.ADVOCATE_MANAGEMENT,
     },
@@ -59,24 +72,18 @@ export const AdminSidebar = () => {
       to: '/firms',
       label: 'Law Firms',
       icon: Building,
-      badge: '1 Pending',
-      badgeColor: 'bg-blue-900/60 text-blue-300 border-blue-700/60',
       permission: ADMIN_PERMISSIONS.FIRM_MANAGEMENT,
     },
     {
       to: '/appointments',
       label: 'Appointments',
       icon: Calendar,
-      badge: '1 Escalated',
-      badgeColor: 'bg-rose-900/60 text-rose-300 border-rose-700/60',
       permission: ADMIN_PERMISSIONS.APPOINTMENT_MANAGEMENT,
     },
     {
       to: '/support',
       label: 'Help & Support Tickets',
       icon: LifeBuoy,
-      badge: '2 Open',
-      badgeColor: 'bg-rose-900/60 text-rose-300 border-rose-700/60',
       permission: ADMIN_PERMISSIONS.SUPPORT_TICKETS,
     },
     {
@@ -89,7 +96,7 @@ export const AdminSidebar = () => {
       to: '/withdrawals',
       label: 'Withdrawal Requests',
       icon: ArrowDownLeft,
-      badge: '1 Ready',
+      badge: counts.pendingWithdrawals > 0 ? `${counts.pendingWithdrawals} Pending` : null,
       badgeColor: 'bg-emerald-900/60 text-emerald-300 border-emerald-700/60',
       permission: ADMIN_PERMISSIONS.WITHDRAWALS,
     },

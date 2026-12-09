@@ -349,7 +349,12 @@ public class AdminManagementController {
         String targetUserPublicId = request.getOrDefault("targetUserPublicId", "").trim();
 
         if (title.isBlank() || message.isBlank()) {
-            return ResponseEntity.badRequest().body(ApiResponse.error("Title and message are required.", "INVALID_BROADCAST"));
+            return ResponseEntity.badRequest().body(
+                    ApiResponse.<Map<String, Object>>builder()
+                            .success(false)
+                            .message("Title and message are required.")
+                            .build()
+            );
         }
 
         java.util.Set<String> recipients = new java.util.LinkedHashSet<>();
