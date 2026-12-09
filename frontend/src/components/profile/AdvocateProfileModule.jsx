@@ -151,7 +151,8 @@ export const AdvocateProfileModule = ({ user, onSaveToast }) => {
       }
       setImageLoadFailed(false);
       setLegalName(data.fullName || user?.username || '');
-      setDisplayName(data.fullName ? `Adv. ${data.fullName}` : user?.username || '');
+      const rawName = (data.fullName || '').replace(/^Adv\.\s*/i, '').trim();
+      setDisplayName(rawName ? `Adv. ${rawName}` : user?.username || '');
       setHeadline(data.qualification || '');
       setBio(data.biography || '');
       setCity(data.city || '');
@@ -183,27 +184,55 @@ export const AdvocateProfileModule = ({ user, onSaveToast }) => {
   }, [user?.username]);
 
   // Handle Level 1 Save
-  const handleLevel1Save = (e) => {
+  const handleLevel1Save = async (e) => {
     e.preventDefault();
-    const newEntry = {
-      id: `ch-${Date.now()}`,
-      date: new Date().toLocaleString('en-IN', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      }),
-      field: 'General Profile Details',
-      oldValue: 'Previous Profile Snapshot',
-      newValue: 'Updated Details (Bio, Fees, Availability)',
-      status: 'UPDATED',
-      level: 'Level 1 Standard',
-      reviewer: 'Self (Standard Update)',
-      remarks: 'Self-service update saved to public profile.',
+    const cleanedName = (displayName || legalName || '').replace(/^Adv\.\s*/i, '').trim();
+    const payload = {
+      fullName: cleanedName || undefined,
+      qualification: headline.trim(),
+      biography: bio.trim(),
+      city: city.trim(),
+      state: state.trim(),
+      emailPublic: officialEmail.trim(),
+      phone: contactPhone.trim(),
+      chamberAddress: chamberAddress.trim(),
+      messagingEnabled: Boolean(messagingEnabled),
     };
-    setChangeHistory([newEntry, ...changeHistory]);
-    onSaveToast('Profile details saved and logged in change history.');
+
+    try {
+      const res = await userApi.updateLawyerProfile(payload);
+      const updated = res?.data;
+      if (updated) {
+        setProfile(updated);
+        setLegalName(updated.fullName || cleanedName);
+        setDisplayName(updated.fullName ? `Adv. ${updated.fullName}` : displayName);
+        updateUser({
+          fullName: updated.fullName || cleanedName,
+          profileImageUrl: updated.profileImageUrl || profileImageUrl || null,
+        });
+      }
+      const newEntry = {
+        id: `ch-${Date.now()}`,
+        date: new Date().toLocaleString('en-IN', {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+        field: 'General Profile Details',
+        oldValue: 'Previous Profile Snapshot',
+        newValue: 'Updated Details (Bio, Contact, Chamber)',
+        status: 'UPDATED',
+        level: 'Level 1 Standard',
+        reviewer: 'Self (Standard Update)',
+        remarks: 'Saved to your advocate profile.',
+      };
+      setChangeHistory([newEntry, ...changeHistory]);
+      onSaveToast('Profile details saved to your account.');
+    } catch (err) {
+      onSaveToast(err?.response?.data?.message || err?.message || 'Could not save profile details. Please try again.');
+    }
   };
 
   // Open Level 2 Change Modal

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   User,
   ShieldCheck,
@@ -17,8 +17,10 @@ import { LevelBadge } from './LevelBadge';
 import { Level2ChangeModal } from './Level2ChangeModal';
 import { ProfileChangeHistory } from './ProfileChangeHistory';
 import { userApi } from '../../api/userApi';
+import { useAuth } from '../../context/AuthContext';
 
 export const ClientProfileModule = ({ user, onSaveToast }) => {
+  const { updateUser } = useAuth();
   const [activeTab, setActiveTab] = useState('personal');
   const [profileImageUrl, setProfileImageUrl] = useState(user?.profileImageUrl || null);
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
@@ -33,12 +35,12 @@ export const ClientProfileModule = ({ user, onSaveToast }) => {
       const newUrl = res?.data?.profileImageUrl || res?.profileImageUrl;
       if (newUrl) {
         setProfileImageUrl(newUrl);
+        updateUser({ profileImageUrl: newUrl });
         onSaveToast('Profile photo updated successfully.');
       }
     } catch (err) {
       console.warn('Failed to upload client photo:', err);
-      setProfileImageUrl(URL.createObjectURL(file));
-      onSaveToast('Profile photo preview updated.');
+      onSaveToast('Profile photo could not be uploaded. Please try again.');
     } finally {
       setIsUploadingPhoto(false);
     }
@@ -49,18 +51,35 @@ export const ClientProfileModule = ({ user, onSaveToast }) => {
   const [activeL2Field, setActiveL2Field] = useState({ label: '', current: '' });
 
   // Client Personal Information (Private & Confidential)
-  const [fullName, setFullName] = useState(user?.fullName || 'Rohit Verma');
-  const [email, setEmail] = useState(user?.email || 'client@lawinomeet.com');
-  const [phone, setPhone] = useState(user?.phone || '+91 98765 43210');
-  const [dob, setDob] = useState('14 Aug 1992');
-  const [gender, setGender] = useState('Male');
-  const [preferredLanguage, setPreferredLanguage] = useState('English & Hindi');
-  const [residentialAddress, setResidentialAddress] = useState(
-    'Flat 402, Green Glen Apartments, Outer Ring Road, Bellandur, Bengaluru 560103'
-  );
-  const [city, setCity] = useState('Bengaluru');
-  const [state, setState] = useState('Karnataka');
-  const [pinCode, setPinCode] = useState('560103');
+  const [fullName, setFullName] = useState(user?.fullName || '');
+  const [email, setEmail] = useState(user?.email || '');
+  const [phone, setPhone] = useState(user?.phone || '');
+  const [dob, setDob] = useState('');
+  const [gender, setGender] = useState('');
+  const [preferredLanguage, setPreferredLanguage] = useState('English');
+  const [residentialAddress, setResidentialAddress] = useState('');
+  const [city, setCity] = useState('');
+  const [state, setState] = useState('');
+  const [pinCode, setPinCode] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    userApi.getClientProfile().then((res) => {
+      const p = res?.data;
+      if (!active || !p) return;
+      if (p.fullName) setFullName(p.fullName);
+      if (p.phone) setPhone(p.phone);
+      if (p.city) setCity(p.city);
+      if (p.state) setState(p.state);
+      if (p.profileImageUrl) {
+        setProfileImageUrl(p.profileImageUrl);
+        updateUser({ profileImageUrl: p.profileImageUrl, fullName: p.fullName || user?.fullName });
+      }
+    }).catch((err) => {
+      console.warn('Could not load client profile:', err);
+    });
+    return () => { active = false; };
+  }, [user?.username]);
 
   // Active Sessions
   const [activeSessions, setActiveSessions] = useState([
@@ -118,27 +137,44 @@ export const ClientProfileModule = ({ user, onSaveToast }) => {
   ]);
 
   // Handle Level 1 Save
-  const handleLevel1Save = (e) => {
+  const handleLevel1Save = async (e) => {
     e.preventDefault();
-    const newEntry = {
-      id: `cch-${Date.now()}`,
-      date: new Date().toLocaleString('en-IN', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      }),
-      field: 'Personal Identity & Address',
-      oldValue: 'Previous Profile State',
-      newValue: 'Updated Details',
-      status: 'UPDATED',
-      level: 'Level 1 Standard',
-      reviewer: 'Self (Standard Update)',
-      remarks: 'Client personal details updated.',
-    };
-    setChangeHistory([newEntry, ...changeHistory]);
-    onSaveToast('Client details updated successfully.');
+    try {
+      const res = await userApi.updateClientProfile({
+        fullName: fullName.trim(),
+        phone: phone.trim(),
+        city: city.trim(),
+        state: state.trim(),
+      });
+      const updated = res?.data;
+      if (updated) {
+        updateUser({
+          fullName: updated.fullName || fullName.trim(),
+          profileImageUrl: updated.profileImageUrl || profileImageUrl || null,
+        });
+      }
+      const newEntry = {
+        id: `cch-${Date.now()}`,
+        date: new Date().toLocaleString('en-IN', {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+        field: 'Personal Identity & Address',
+        oldValue: 'Previous Profile State',
+        newValue: 'Updated Details',
+        status: 'UPDATED',
+        level: 'Level 1 Standard',
+        reviewer: 'Self (Standard Update)',
+        remarks: 'Client personal details saved to backend.',
+      };
+      setChangeHistory([newEntry, ...changeHistory]);
+      onSaveToast('Client details saved to your account.');
+    } catch (err) {
+      onSaveToast(err?.response?.data?.message || err?.message || 'Could not save client details.');
+    }
   };
 
   // Open Level 2 Change Modal

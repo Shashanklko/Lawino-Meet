@@ -97,6 +97,20 @@ export const AuthProvider = ({ children }) => {
               } catch {
                 // Keep auth user if profile service is temporarily unavailable
               }
+            } else if (hydratedUser.role === 'CLIENT') {
+              try {
+                const profileRes = await userApi.getClientProfile();
+                const profile = profileRes?.data;
+                if (profile) {
+                  hydratedUser = {
+                    ...hydratedUser,
+                    fullName: profile.fullName || hydratedUser.fullName,
+                    profileImageUrl: profile.profileImageUrl || hydratedUser.profileImageUrl || null,
+                  };
+                }
+              } catch {
+                // Keep auth user if profile service is temporarily unavailable
+              }
             }
             setUser(hydratedUser);
             localStorage.setItem('lawino_user', JSON.stringify(hydratedUser));
@@ -162,6 +176,20 @@ export const AuthProvider = ({ children }) => {
           } catch {
             // Keep auth user if profile fetch fails
           }
+        } else if (userData?.role === 'CLIENT') {
+          try {
+            const profileRes = await userApi.getClientProfile();
+            const profile = profileRes?.data;
+            if (profile) {
+              userData = {
+                ...userData,
+                fullName: profile.fullName || userData.fullName,
+                profileImageUrl: profile.profileImageUrl || userData.profileImageUrl || null,
+              };
+            }
+          } catch {
+            // Keep auth user if profile fetch fails
+          }
         }
         localStorage.setItem('lawino_user', JSON.stringify(userData));
         localStorage.setItem('lawino_session_started_at', Date.now().toString());
@@ -195,6 +223,20 @@ export const AuthProvider = ({ children }) => {
               userData = {
                 ...userData,
                 fullName: userData.fullName || profile.fullName,
+                profileImageUrl: profile.profileImageUrl || userData.profileImageUrl || null,
+              };
+            }
+          } catch {
+            // Keep auth user if profile fetch fails
+          }
+        } else if (userData?.role === 'CLIENT') {
+          try {
+            const profileRes = await userApi.getClientProfile();
+            const profile = profileRes?.data;
+            if (profile) {
+              userData = {
+                ...userData,
+                fullName: profile.fullName || userData.fullName,
                 profileImageUrl: profile.profileImageUrl || userData.profileImageUrl || null,
               };
             }
