@@ -24,19 +24,24 @@ export const adminApi = {
   // ==========================================
   getOverviewStats: async () => {
     try {
-      const [userStatsRes, apptStatsRes] = await Promise.allSettled([
+      const [userStatsRes, apptStatsRes, withdrawalsRes] = await Promise.allSettled([
         apiClient.get('/api/admin/overview/stats'),
         apiClient.get('/api/admin/appointments/stats'),
+        apiClient.get('/api/admin/withdrawals', { params: { status: 'PENDING' } }),
       ]);
 
       const userStats = userStatsRes.status === 'fulfilled' ? userStatsRes.value.data?.data : {};
       const apptStats = apptStatsRes.status === 'fulfilled' ? apptStatsRes.value.data?.data : {};
+      const pendingWithdrawalsList = withdrawalsRes.status === 'fulfilled' && Array.isArray(withdrawalsRes.value.data?.data)
+        ? withdrawalsRes.value.data.data
+        : [];
 
       const totalClients = userStats?.totalClients || 0;
       const totalLawyers = userStats?.totalLawyers || 0;
       const totalFirms = userStats?.totalFirms || 0;
       const totalAppts = apptStats?.totalAppointments || 0;
       const pendingVerifications = userStats?.pendingVerifications || 0;
+      const pendingWithdrawals = pendingWithdrawalsList.length;
 
       return {
         success: true,
@@ -48,7 +53,7 @@ export const adminApi = {
           openSupportTickets: 0,
           pendingAdvocateVerification: pendingVerifications,
           pendingFirmVerification: 0,
-          pendingWithdrawals: 0,
+          pendingWithdrawals,
           totalPlatformCommission: 0,
           grossConsultationVolume: 0,
           systemHealth: 'OPERATIONAL_ENCRYPTED',
@@ -132,11 +137,7 @@ export const adminApi = {
         const res = await apiClient.get('/api/admin/advocates');
         list = res.data?.data?.content || (Array.isArray(res.data?.data) ? res.data.data : []);
       } catch (adminErr) {
-        // Fallback to public lawyers endpoint if admin endpoint returns 401/403
-        const pubRes = await apiClient.get('/api/lawyers');
-        list = pubRes.data?.data?.content || (Array.isArray(pubRes.data?.data) ? pubRes.data.data : []);
-      }
-      if (!list || list.length === 0) {
+        // Fallback to public lawyers endpoint only if admin endpoint is unavailable
         const pubRes = await apiClient.get('/api/lawyers');
         list = pubRes.data?.data?.content || (Array.isArray(pubRes.data?.data) ? pubRes.data.data : []);
       }
@@ -146,9 +147,13 @@ export const adminApi = {
         fullName: a.fullName || a.username || 'Advocate',
         avatar: a.profileImageUrl || '',
         email: a.emailPublic || a.email || (a.username ? `${a.username}@lawino.in` : ''),
-        barCouncilNumber: a.qualification || a.barCouncilNumber || 'Not specified',
+        barCouncilNumber: a.enrollmentNumber || a.qualification || a.barCouncilNumber || 'Not specified',
+        barCouncil: a.barCouncil || '',
         barCouncilState: a.state || '',
-        enrollmentYear: a.experienceYears ? 2026 - a.experienceYears : '',
+        enrollmentNumber: a.enrollmentNumber || '',
+        enrollmentYear: a.enrollmentYear || (a.experienceYears ? 2026 - a.experienceYears : ''),
+        verificationDriveLink: a.verificationDriveLink || '',
+        verificationNotes: a.verificationNotes || '',
         city: a.city || '',
         experienceYears: a.experienceYears || 0,
         specialization: (a.specializations && a.specializations.length > 0)
@@ -384,7 +389,7 @@ export const adminApi = {
       const apptsRes = await adminApi.getAppointments();
       const appts = apptsRes.data || [];
       const totalVolume = appts.reduce((sum, a) => sum + (Number(a.fee) || 0), 0);
-      const totalCommission = Math.round(totalVolume * 0.1);
+      const totalCommission = appts.reduce((sum, a) => sum + (Number(a.platformFee) || Math.round((Number(a.fee) || 0) * 0.1)), 0);
       const gatewayFees = Math.round(totalVolume * 0.02);
 
       const transactions = appts.map((a, idx) => ({
@@ -393,23 +398,24 @@ export const adminApi = {
         client: a.client?.fullName || a.clientUsername || 'Client',
         beneficiary: a.advocate?.fullName || a.lawyerUsername || 'Counsel',
         channel: a.bookingChannel || 'INDEPENDENT',
-        grossAmount: Number(a.fee) || 0,
-        platformCommission: Math.round((Number(a.fee) || 0) * 0.1),
-        netBeneficiary: (Number(a.fee) || 0) - Math.round((Number(a.fee) || 0) * 0.1),
-        gateway: 'Razorpay / UPI',
+        grossAmount: Number(a.totalCharge || a.fee) || 0,
+        platformCommission: Number(a.platformFee) || Math.round((Number(a.fee) || 0) * 0.1),
+        netBeneficiary: Number(a.fee) || 0,
+        gateway: 'Wallet / Razorpay',
         gatewayRef: `pay_${a.publicId?.slice(0, 10) || 'live'}`,
         status: a.status === 'COMPLETED' ? 'SETTLED' : (a.status === 'CONFIRMED' ? 'ESCROW_HELD' : 'PENDING'),
       }));
 
-      const disputedAppts = appts.filter((a) => a.status === 'DISPUTED');
+      const disputedAppts = appts.filter((a) => a.status === 'DISPUTED' || a.refundConcernStatus === 'PENDING');
       const refunds = disputedAppts.map((a, idx) => ({
-        id: `REF-2026-${String(idx + 301).padStart(4, '0')}`,
+        id: a.publicId || `REF-2026-${String(idx + 301).padStart(4, '0')}`,
+        appointmentPublicId: a.publicId,
         date: new Date(a.requestedAt).toLocaleDateString('en-IN'),
         client: a.client?.fullName || a.clientUsername,
         beneficiary: a.advocate?.fullName || a.lawyerUsername,
-        reason: a.consultationReason || 'Advocate unreached or technical failure',
-        amount: Number(a.fee) || 0,
-        status: 'PENDING_APPROVAL',
+        reason: a.refundConcernReason || a.consultationReason || 'Platform or lawyer error concern raised',
+        amount: Number(a.totalCharge || a.fee) || 0,
+        status: a.refundConcernStatus === 'APPROVED_FULL_REFUND' ? 'APPROVED' : 'PENDING_APPROVAL',
       }));
 
       const escrows = appts.map((a, idx) => {
@@ -476,8 +482,9 @@ export const adminApi = {
   },
 
   approveRefund: async (refundId, reason = '') => {
+    const res = await apiClient.post(`/api/admin/appointments/${encodeURIComponent(refundId)}/full-refund`, { reason });
     adminApi.recordAuditLog('REFUND_APPROVED', 'REFUND_TRANSACTION', refundId, 'APPROVED', reason);
-    return { success: true };
+    return res.data;
   },
 
   releaseEscrowToLawyer: async (escrowId, appointmentId = '', amount = 0, reason = 'Admin authorized fee release') => {
@@ -494,12 +501,39 @@ export const adminApi = {
   // Withdrawals & Settlements
   // ==========================================
   getWithdrawals: async () => {
-    return { success: true, data: getStored('withdrawals', []) };
+    try {
+      const res = await apiClient.get('/api/admin/withdrawals', { params: { status: 'ALL' } });
+      const list = Array.isArray(res.data?.data) ? res.data.data : [];
+      const mapped = list.map((w) => ({
+        id: w.referenceId || w.publicId,
+        publicId: w.publicId,
+        date: w.createdAt ? new Date(w.createdAt).toLocaleString('en-IN') : '',
+        beneficiaryName: w.username || w.userPublicId,
+        beneficiaryType: w.userRole || 'LAWYER',
+        requestedAmount: Number(w.amount || 0),
+        bankDetails: {
+          bankName: w.paymentMethod || 'BANK',
+          accountNumber: w.description || '',
+          ifsc: '',
+        },
+        idempotencyKey: w.publicId,
+        status: w.status === 'SUCCESS' ? 'COMPLETED' : (w.status === 'FAILED' ? 'REJECTED' : 'REQUESTED'),
+      }));
+      return { success: true, data: mapped };
+    } catch (err) {
+      console.error('Failed to load admin withdrawals:', err);
+      return { success: false, data: [] };
+    }
   },
 
   updateWithdrawalStatus: async (withdrawalId, status, reason = '') => {
+    const action = status === 'COMPLETED' || status === 'APPROVE' ? 'APPROVE' : 'REJECT';
+    const res = await apiClient.patch(`/api/admin/withdrawals/${encodeURIComponent(withdrawalId)}`, {
+      action,
+      notes: reason,
+    });
     adminApi.recordAuditLog('WITHDRAWAL_STATUS_CHANGED', 'SETTLEMENT_PAYOUT', withdrawalId, status, reason);
-    return { success: true };
+    return res.data;
   },
 
   // ==========================================

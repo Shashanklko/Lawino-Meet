@@ -53,7 +53,11 @@ export const AdminWithdrawalsPage = () => {
     if (!actionModal || !actionReason.trim()) return;
 
     const targetStatus = actionModal.action === 'APPROVE' ? 'COMPLETED' : 'REJECTED';
-    await adminApi.updateWithdrawalStatus(actionModal.withdrawal.id, targetStatus, actionReason.trim());
+    await adminApi.updateWithdrawalStatus(
+      actionModal.withdrawal.publicId || actionModal.withdrawal.id,
+      targetStatus,
+      actionReason.trim()
+    );
 
     setToastMessage(`Payout ${actionModal.withdrawal.id} marked as [${targetStatus}]. Audit record generated.`);
     setActionModal(null);
