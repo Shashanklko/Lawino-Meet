@@ -89,6 +89,18 @@ export const LawyerDashboardPage = () => {
 
   const [appointments, setAppointments] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [clientConfirmHours, setClientConfirmHours] = useState(24);
+
+  useEffect(() => {
+    fetch('/api/platform/settings')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (j?.data?.clientCompletionConfirmHours) {
+          setClientConfirmHours(Number(j.data.clientCompletionConfirmHours));
+        }
+      })
+      .catch(() => {});
+  }, []);
   const [activeTab, setActiveTab] = useState('REQUESTS'); // 'REQUESTS' | 'UPCOMING' | 'COMPLETED' | 'CANCELLED' | 'HISTORY'
   const [viewMode, setViewMode] = useState('CARDS'); // 'CARDS' | 'TABLE'
   const [searchQuery, setSearchQuery] = useState('');
@@ -284,7 +296,7 @@ export const LawyerDashboardPage = () => {
       await fetchAppointments();
       setCompletingApt(null);
       setActionNotice(
-        `Session marked completed! Waiting for client confirmation — fee will settle upon client confirmation (or auto-release in 24 hours).`
+        `Session marked completed! Waiting for client confirmation — fee will settle upon client confirmation (or auto-release in ${clientConfirmHours} hours).`
       );
       setTimeout(() => setActionNotice(''), 4500);
     } catch (err) {
@@ -1655,7 +1667,7 @@ export const LawyerDashboardPage = () => {
                 <span>Verification &amp; Payout Release Process:</span>
               </p>
               <p className="text-purple-800">
-                A verification prompt will be sent to the client to confirm session attendance. Once the client confirms (or automatically after the 24-hour verification window if no dispute is raised), your funds will transfer directly to your Withdrawable Balance.
+                A verification prompt will be sent to the client to confirm session attendance. Once the client confirms (or automatically after the {clientConfirmHours}-hour verification window if no dispute is raised), your funds will transfer directly to your Withdrawable Balance.
               </p>
             </div>
 

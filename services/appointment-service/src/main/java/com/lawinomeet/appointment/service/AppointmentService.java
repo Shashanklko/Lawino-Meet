@@ -809,20 +809,22 @@ public class AppointmentService {
                     "Only confirmed or in-progress appointments can be marked for completion. Current status: " + appointment.getAppointmentStatus());
         }
 
+        LivePlatformSettings liveSettings = fetchLivePlatformSettings();
+        int confirmHours = liveSettings.clientCompletionConfirmHours();
         Instant now = Instant.now();
         appointment.setAppointmentStatus(AppointmentStatus.COMPLETION_REQUESTED);
         appointment.setCompletionRequestedAt(now);
-        appointment.setAutoReleaseAt(now.plus(24, ChronoUnit.HOURS));
+        appointment.setAutoReleaseAt(now.plus(confirmHours, ChronoUnit.HOURS));
 
         Appointment updated = appointmentRepository.save(appointment);
-        log.info("Lawyer {} requested completion for appointment {}. 24-hour auto-release timer initiated.",
-                lawyer.getUsername(), appointmentPublicId);
+        log.info("Lawyer {} requested completion for appointment {}. {}-hour auto-release timer initiated.",
+                lawyer.getUsername(), appointmentPublicId, confirmHours);
 
         dispatchNotification(
                 appointment.getClientUserPublicId(),
                 "APPOINTMENT_COMPLETED",
                 "Consultation Completed by Counsel",
-                "Counsel has marked consultation #" + appointmentPublicId.substring(0, 8) + " as complete. Please confirm service delivery (auto-confirms in 24 hours).",
+                "Counsel has marked consultation #" + appointmentPublicId.substring(0, 8) + " as complete. Please confirm service delivery (auto-confirms in " + confirmHours + " hours).",
                 appointmentPublicId
         );
 
@@ -1008,6 +1010,7 @@ public class AppointmentService {
                         parseBd(data.get("platformCommissionPercent"), new BigDecimal("10.00")),
                         parseBd(data.get("platformGstPercent"), new BigDecimal("18.00")),
                         parseIntVal(data.get("appointmentResponseExpiryHours"), 48),
+                        parseIntVal(data.get("clientCompletionConfirmHours"), 24),
                         parseIntVal(data.get("cancellationFreeWindowHours"), 2),
                         parseIntVal(data.get("freeCancellationsPerMonth"), 1),
                         parseBd(data.get("standardCancelRefundPercent"), new BigDecimal("90.00")),
@@ -1025,6 +1028,7 @@ public class AppointmentService {
                 PLATFORM_FEE_RATE.multiply(new BigDecimal("100")),
                 PLATFORM_GST_RATE.multiply(new BigDecimal("100")),
                 48,
+                24,
                 2,
                 1,
                 new BigDecimal("90.00"),
@@ -1056,6 +1060,7 @@ public class AppointmentService {
             BigDecimal platformCommissionPercent,
             BigDecimal platformGstPercent,
             int appointmentResponseExpiryHours,
+            int clientCompletionConfirmHours,
             int cancellationFreeWindowHours,
             int freeCancellationsPerMonth,
             BigDecimal standardCancelRefundPercent,

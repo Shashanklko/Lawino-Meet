@@ -25,6 +25,7 @@ export const AdminSettingsPage = () => {
   const [commissionRate, setCommissionRate] = useState(10);
   const [gstRate, setGstRate] = useState(18);
   const [expiryHours, setExpiryHours] = useState(48);
+  const [clientConfirmHours, setClientConfirmHours] = useState(24);
   const [cancelHours, setCancelHours] = useState(2);
   const [freeCancellationsPerMonth, setFreeCancellationsPerMonth] = useState(1);
   const [standardCancelRefundPercent, setStandardCancelRefundPercent] = useState(90);
@@ -44,6 +45,7 @@ export const AdminSettingsPage = () => {
       setCommissionRate(d.platformCommissionPercent ?? 10);
       setGstRate(d.platformGstPercent ?? 18);
       setExpiryHours(d.appointmentResponseExpiryHours ?? 48);
+      setClientConfirmHours(d.clientCompletionConfirmHours ?? 24);
       setCancelHours(d.cancellationFreeWindowHours ?? 2);
       setFreeCancellationsPerMonth(d.freeCancellationsPerMonth ?? 1);
       setStandardCancelRefundPercent(d.standardCancelRefundPercent ?? 90);
@@ -77,6 +79,7 @@ export const AdminSettingsPage = () => {
         platformCommissionPercent: Number(commissionRate),
         platformGstPercent: Number(gstRate),
         appointmentResponseExpiryHours: Number(expiryHours),
+        clientCompletionConfirmHours: Number(clientConfirmHours),
         cancellationFreeWindowHours: Number(cancelHours),
         freeCancellationsPerMonth: Number(freeCancellationsPerMonth),
         standardCancelRefundPercent: Number(standardCancelRefundPercent),
@@ -285,29 +288,44 @@ export const AdminSettingsPage = () => {
             </div>
           </div>
 
-          {/* 3. Booking Reply Time Limit */}
+          {/* 3. Booking & Meeting Timers */}
           <div className="p-4 rounded-2xl bg-[#221C1A] border border-stone-800 space-y-3 text-xs">
             <div className="flex items-center space-x-2 pb-2 border-b border-stone-800">
               <Clock className="w-4 h-4 text-amber-500" />
               <h3 className="font-serif font-bold text-sm text-cream-100">
-                Booking Reply Time Limit
+                Booking &amp; Meeting Confirmation Timers
               </h3>
             </div>
             <p className="text-stone-400 text-[11px] leading-relaxed">
-              How many hours a lawyer or firm has to accept a new booking request before it expires automatically.
+              Set how long lawyers have to accept a booking, and how long clients have to confirm a meeting is completed before auto-payout.
             </p>
-            <div>
-              <label className="block text-[10px] font-mono text-stone-400 uppercase mb-1">
-                Lawyer Reply Time Limit (Hours)
-              </label>
-              <input
-                type="number"
-                min="1"
-                max="168"
-                value={expiryHours}
-                onChange={(e) => setExpiryHours(e.target.value)}
-                className="w-full bg-stone-900 border border-stone-700 rounded-xl p-2.5 text-xs text-stone-200 font-mono font-bold focus:outline-none focus:border-amber-500"
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[10px] font-mono text-stone-400 uppercase mb-1">
+                  Lawyer Reply Time Limit (Hours)
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  max="168"
+                  value={expiryHours}
+                  onChange={(e) => setExpiryHours(e.target.value)}
+                  className="w-full bg-stone-900 border border-stone-700 rounded-xl p-2.5 text-xs text-stone-200 font-mono font-bold focus:outline-none focus:border-amber-500"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-mono text-stone-400 uppercase mb-1">
+                  Client Confirm Meeting Done (Hours)
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  max="168"
+                  value={clientConfirmHours}
+                  onChange={(e) => setClientConfirmHours(e.target.value)}
+                  className="w-full bg-stone-900 border border-stone-700 rounded-xl p-2.5 text-xs text-stone-200 font-mono font-bold focus:outline-none focus:border-amber-500"
+                />
+              </div>
             </div>
           </div>
 

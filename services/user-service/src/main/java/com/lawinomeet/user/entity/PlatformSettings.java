@@ -32,6 +32,9 @@ public class PlatformSettings {
     @Column(name = "appointment_response_expiry_hours", nullable = false)
     private Integer appointmentResponseExpiryHours;
 
+    @Column(name = "client_completion_confirm_hours", nullable = false, columnDefinition = "INT NOT NULL DEFAULT 24")
+    private Integer clientCompletionConfirmHours;
+
     @Column(name = "cancellation_free_window_hours", nullable = false)
     private Integer cancellationFreeWindowHours;
 

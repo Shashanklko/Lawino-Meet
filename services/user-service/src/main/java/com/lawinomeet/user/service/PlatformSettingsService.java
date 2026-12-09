@@ -43,6 +43,7 @@ public class PlatformSettingsService {
                         .platformCommissionPercent(new BigDecimal("10.00"))
                         .platformGstPercent(new BigDecimal("18.00"))
                         .appointmentResponseExpiryHours(48)
+                        .clientCompletionConfirmHours(24)
                         .cancellationFreeWindowHours(2)
                         .freeCancellationsPerMonth(1)
                         .standardCancelRefundPercent(new BigDecimal("90.00"))
@@ -70,6 +71,9 @@ public class PlatformSettingsService {
         }
         if (body.get("appointmentResponseExpiryHours") != null) {
             current.setAppointmentResponseExpiryHours(clampInt(toInt(body.get("appointmentResponseExpiryHours"), current.getAppointmentResponseExpiryHours()), 1, 168));
+        }
+        if (body.get("clientCompletionConfirmHours") != null) {
+            current.setClientCompletionConfirmHours(clampInt(toInt(body.get("clientCompletionConfirmHours"), current.getClientCompletionConfirmHours() != null ? current.getClientCompletionConfirmHours() : 24), 1, 168));
         }
         if (body.get("cancellationFreeWindowHours") != null) {
             current.setCancellationFreeWindowHours(clampInt(toInt(body.get("cancellationFreeWindowHours"), current.getCancellationFreeWindowHours()), 1, 72));
