@@ -91,6 +91,7 @@ export const AdvocateProfileModule = ({ user, onSaveToast }) => {
   const [onlineFee, setOnlineFee] = useState('');
   const [chamberFee, setChamberFee] = useState('');
   const [chatFee, setChatFee] = useState('');
+  const [chamberAddress, setChamberAddress] = useState('');
   const [consultDuration, setConsultDuration] = useState('');
   const [workingHours, setWorkingHours] = useState('');
   const [workingDays, setWorkingDays] = useState('');
@@ -160,6 +161,7 @@ export const AdvocateProfileModule = ({ user, onSaveToast }) => {
       setOnlineFee(feeFor('ONLINE'));
       setChamberFee(feeFor('IN_PERSON'));
       setChatFee(feeFor('CHAT'));
+      setChamberAddress(data.chamberAddress || data.officeAddress || '');
       const firstService = services.find(isServiceActive);
       if (firstService?.durationMinutes) setConsultDuration(`${firstService.durationMinutes} mins`);
       setWorkingDays(data.workingDays || '');
