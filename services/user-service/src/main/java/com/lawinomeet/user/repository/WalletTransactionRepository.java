@@ -20,5 +20,7 @@ public interface WalletTransactionRepository extends JpaRepository<WalletTransac
 
     List<WalletTransaction> findByTypeAndStatusOrderByCreatedAtDesc(TransactionType type, TransactionStatus status);
 
+    List<WalletTransaction> findTop200ByOrderByCreatedAtDesc();
+
     Optional<WalletTransaction> findByPublicId(String publicId);
 }

@@ -305,6 +305,11 @@ public class AdminManagementController {
         return ResponseEntity.ok(ApiResponse.ok(walletService.getAdminWithdrawals(status)));
     }
 
+    @GetMapping("/company-ledger")
+    public ResponseEntity<ApiResponse<List<AdminWithdrawalDto>>> getCompanyLedger() {
+        return ResponseEntity.ok(ApiResponse.ok(walletService.getCompanyLedgerTransactions()));
+    }
+
     @PatchMapping("/withdrawals/{publicId}")
     public ResponseEntity<ApiResponse<AdminWithdrawalDto>> decideWithdrawal(
             @AuthenticationPrincipal UserPrincipal admin,

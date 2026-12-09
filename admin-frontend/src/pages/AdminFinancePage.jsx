@@ -21,6 +21,7 @@ import {
   Send,
   User,
   Wallet,
+  Download,
 } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
 
@@ -28,24 +29,24 @@ const formatINR = (val) => (Number(val) || 0).toLocaleString('en-IN');
 
 const ThreeDBarChart = ({ bars }) => {
   const maxVal = Math.max(1, ...bars.map((b) => Number(b.value) || 0));
-  const chartHeight = 190;
-  const baseY = 230;
-  const barWidth = 76;
-  const depthX = 24;
-  const depthY = 16;
-  const startX = 95;
-  const gap = 165;
+  const chartHeight = 125;
+  const baseY = 165;
+  const barWidth = 58;
+  const depthX = 16;
+  const depthY = 10;
+  const startX = 76;
+  const gap = 122;
 
   return (
     <div className="w-full overflow-x-auto">
-      <svg viewBox="0 0 640 285" className="w-full max-w-3xl mx-auto h-auto select-none">
+      <svg viewBox="0 0 700 215" className="w-full max-w-3xl mx-auto h-auto select-none">
         {[0, 0.25, 0.5, 0.75, 1].map((ratio, idx) => {
           const y = baseY - ratio * chartHeight;
           const tickVal = Math.round(maxVal * ratio);
           return (
             <g key={idx}>
-              <line x1="60" y1={y} x2="590" y2={y} stroke="#2e2826" strokeDasharray="3 3" />
-              <text x="52" y={y + 4} textAnchor="end" fill="#78716c" fontSize="10" fontFamily="monospace">
+              <line x1="56" y1={y} x2="675" y2={y} stroke="#2e2826" strokeDasharray="3 3" />
+              <text x="48" y={y + 3} textAnchor="end" fill="#78716c" fontSize="9" fontFamily="monospace">
                 ₹{tickVal.toLocaleString('en-IN')}
               </text>
             </g>
@@ -54,14 +55,14 @@ const ThreeDBarChart = ({ bars }) => {
 
         {/* 3D Floor */}
         <polygon
-          points={`60,${baseY} 590,${baseY} ${590 + depthX},${baseY - depthY} ${60 + depthX},${baseY - depthY}`}
+          points={`56,${baseY} 675,${baseY} ${675 + depthX},${baseY - depthY} ${56 + depthX},${baseY - depthY}`}
           fill="#181311"
           stroke="#2e2826"
         />
 
         {bars.map((bar, i) => {
           const val = Number(bar.value) || 0;
-          const h = Math.max(val > 0 ? 8 : 2, (val / maxVal) * chartHeight);
+          const h = Math.max(val > 0 ? 6 : 2, (val / maxVal) * chartHeight);
           const x = startX + i * gap;
           const topY = baseY - h;
 
@@ -76,10 +77,10 @@ const ThreeDBarChart = ({ bars }) => {
               <polygon points={front} fill={bar.frontColor} />
               <text
                 x={x + barWidth / 2 + depthX / 2}
-                y={topY - depthY - 8}
+                y={topY - depthY - 6}
                 textAnchor="middle"
                 fill="#fef3c7"
-                fontSize="12"
+                fontSize="10.5"
                 fontWeight="bold"
                 fontFamily="monospace"
               >
@@ -87,10 +88,10 @@ const ThreeDBarChart = ({ bars }) => {
               </text>
               <text
                 x={x + barWidth / 2}
-                y={baseY + 22}
+                y={baseY + 20}
                 textAnchor="middle"
                 fill="#e7e5e4"
-                fontSize="11"
+                fontSize="10"
                 fontWeight="bold"
                 fontFamily="sans-serif"
               >
@@ -98,10 +99,10 @@ const ThreeDBarChart = ({ bars }) => {
               </text>
               <text
                 x={x + barWidth / 2}
-                y={baseY + 36}
+                y={baseY + 34}
                 textAnchor="middle"
                 fill="#78716c"
-                fontSize="9"
+                fontSize="8.5"
                 fontFamily="monospace"
               >
                 {bar.sublabel}
@@ -126,18 +127,22 @@ export const AdminFinancePage = () => {
   const [selectedAdvocateId, setSelectedAdvocateId] = useState('');
   const [searchTxn, setSearchTxn] = useState('');
   const [searchEscrow, setSearchEscrow] = useState('');
+  const [companyLedger, setCompanyLedger] = useState([]);
+  const [searchCompanyLedger, setSearchCompanyLedger] = useState('');
+  const [lastUpdated, setLastUpdated] = useState(null);
   const [toastMessage, setToastMessage] = useState('');
 
   // Escrow Action Modal
   const [escrowModal, setEscrowModal] = useState(null); // { type: 'RELEASE' | 'ROLLBACK', escrow: item }
   const [escrowReason, setEscrowReason] = useState('');
 
-  const loadFinance = async () => {
-    setLoading(true);
-    const [finRes, firmsRes, advsRes] = await Promise.allSettled([
+  const loadFinance = async (silent = false) => {
+    if (!silent) setLoading(true);
+    const [finRes, firmsRes, advsRes, ledgerRes] = await Promise.allSettled([
       adminApi.getFinanceOverview(),
       adminApi.getFirms(),
       adminApi.getAdvocates(),
+      adminApi.getCompanyLedger(),
     ]);
     if (finRes.status === 'fulfilled' && finRes.value?.success) {
       setFinanceData(finRes.value.data);
@@ -154,11 +159,17 @@ export const AdminFinancePage = () => {
         setSelectedAdvocateId((prev) => prev || advsRes.value.data[0].publicId);
       }
     }
-    setLoading(false);
+    if (ledgerRes.status === 'fulfilled' && Array.isArray(ledgerRes.value?.data)) {
+      setCompanyLedger(ledgerRes.value.data);
+    }
+    setLastUpdated(new Date());
+    if (!silent) setLoading(false);
   };
 
   useEffect(() => {
     loadFinance();
+    const timer = setInterval(() => loadFinance(true), 15000);
+    return () => clearInterval(timer);
   }, []);
 
   const handleApproveRefund = async (refundId) => {
@@ -205,6 +216,8 @@ export const AdminFinancePage = () => {
 
   const summarizeFinance = (list) => {
     const paidList = list.filter((a) => a.paymentStatus && a.paymentStatus !== 'UNPAID');
+    let totalCharged = 0;
+    let totalRefunded = 0;
     let netRevenue = 0;
     let netLawyerEarn = 0;
     let inEscrowLawyer = 0;
@@ -216,8 +229,12 @@ export const AdminFinancePage = () => {
       const pFee = Number(a.platformFee) || 0;
       const pGst = Number(a.platformGst) || 0;
       const charged = Number(a.totalCharge ?? (fee + pFee + pGst)) || 0;
-      const refunded = Number(a.refundAmount) || 0;
+      const refunded = a.refundAmount != null
+        ? Number(a.refundAmount)
+        : (a.paymentStatus === 'REFUNDED' ? charged : 0);
 
+      totalCharged += charged;
+      totalRefunded += refunded;
       netRevenue += Math.max(0, charged - refunded);
 
       if (a.paymentStatus === 'REFUNDED') {
@@ -241,6 +258,8 @@ export const AdminFinancePage = () => {
     return {
       totalCount: list.length,
       paidCount: paidList.length,
+      totalCharged,
+      totalRefunded,
       netRevenue,
       netLawyerEarn,
       grossLawyerRevenue,
@@ -249,6 +268,59 @@ export const AdminFinancePage = () => {
       platformGstTotal,
       platformTotal: platformFeeTotal + platformGstTotal,
     };
+  };
+
+  const filteredCompanyLedger = companyLedger.filter((entry) => {
+    const q = searchCompanyLedger.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      (entry.username || '').toLowerCase().includes(q) ||
+      (entry.userRole || '').toLowerCase().includes(q) ||
+      (entry.referenceId || '').toLowerCase().includes(q) ||
+      (entry.description || '').toLowerCase().includes(q) ||
+      (entry.status || '').toLowerCase().includes(q)
+    );
+  });
+
+  const exportCompanyLedgerCsv = () => {
+    const escapeCsv = (val) => {
+      const str = String(val ?? '').replace(/"/g, '""');
+      return `"${str}"`;
+    };
+    const headers = [
+      'Date & Time',
+      'Reference ID',
+      'Account / User',
+      'Ledger Type',
+      'Amount (INR)',
+      'Status',
+      'Payment Method',
+      'Balance After (INR)',
+      'Description',
+    ];
+    const rows = filteredCompanyLedger.map((e) => [
+      e.createdAt ? new Date(e.createdAt).toLocaleString('en-IN') : '',
+      e.referenceId || e.publicId || '',
+      e.username || e.userPublicId || '',
+      e.userRole || '',
+      Number(e.amount || 0).toFixed(2),
+      e.status || '',
+      e.paymentMethod || '',
+      e.balanceAfter != null ? Number(e.balanceAfter).toFixed(2) : '',
+      e.description || '',
+    ]);
+    const csvContent =
+      '\uFEFF' +
+      [headers, ...rows].map((row) => row.map(escapeCsv).join(',')).join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `lawinomeet-company-ledger-${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   const overallSummary = summarizeFinance(appointments);
@@ -300,14 +372,31 @@ export const AdminFinancePage = () => {
       )}
 
       {/* Header */}
-      <div className="pb-4 border-b border-stone-800">
-        <h2 className="text-lg font-serif font-bold text-cream-100 flex items-center space-x-2">
-          <DollarSign className="w-5 h-5 text-amber-500" />
-          <span>Platform Finance, Escrow Vault &amp; Settlements</span>
-        </h2>
-        <p className="text-xs text-stone-400 font-sans mt-0.5">
-          Automated client-to-escrow-to-lawyer fund movements, statutory 10% platform fee ledger, and escrow release/rollback administration.
-        </p>
+      <div className="pb-4 border-b border-stone-800 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-serif font-bold text-cream-100 flex items-center space-x-2">
+            <DollarSign className="w-5 h-5 text-amber-500" />
+            <span>Platform Finance, Escrow Vault &amp; Settlements</span>
+          </h2>
+          <p className="text-xs text-stone-400 font-sans mt-0.5">
+            Live client-to-escrow-to-lawyer fund movements, statutory 10% platform fee + GST ledger, and company accounting export.
+          </p>
+        </div>
+        <div className="flex items-center space-x-2">
+          {lastUpdated && (
+            <span className="text-[10px] font-mono text-emerald-400 bg-emerald-950/60 border border-emerald-800/70 px-2.5 py-1 rounded-full">
+              ● Live • {lastUpdated.toLocaleTimeString('en-IN')}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => loadFinance(true)}
+            className="px-3 py-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 border border-stone-700 text-stone-200 text-xs font-mono flex items-center space-x-1.5 transition cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Refresh</span>
+          </button>
+        </div>
       </div>
 
       {/* Navigation Tabs */}
@@ -320,6 +409,7 @@ export const AdminFinancePage = () => {
           { id: 'ADVOCATE', label: '5. Advocate Finance' },
           { id: 'TRANSACTIONS', label: '6. Transactions Ledger' },
           { id: 'REFUNDS', label: '7. Refund Management' },
+          { id: 'COMPANY_LEDGER', label: '8. Company Ledger & Export' },
         ].map((tab) => (
           <button
             key={tab.id}
@@ -340,64 +430,90 @@ export const AdminFinancePage = () => {
           TAB 1: OVERVIEW (3D BAR CHART)
           ====================================================================== */}
       {activeTab === 'OVERVIEW' && (
-        <div className="space-y-5">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-            <div className="p-4 rounded-xl bg-[#221C1A] border border-stone-800">
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+            <div className="p-3 rounded-xl bg-[#221C1A] border border-stone-800">
+              <span className="text-[10px] font-mono uppercase text-stone-400">Gross Charged</span>
+              <p className="text-lg font-serif font-bold text-sky-400 mt-0.5">
+                ₹{formatINR(overallSummary.totalCharged)}
+              </p>
+              <p className="text-[10px] text-stone-500 font-mono mt-0.5">
+                {overallSummary.paidCount} paid bookings
+              </p>
+            </div>
+            <div className="p-3 rounded-xl bg-[#221C1A] border border-stone-800">
               <span className="text-[10px] font-mono uppercase text-stone-400">Net Revenue</span>
-              <p className="text-2xl font-serif font-bold text-emerald-400 mt-1">
+              <p className="text-lg font-serif font-bold text-emerald-400 mt-0.5">
                 ₹{formatINR(overallSummary.netRevenue)}
               </p>
-              <p className="text-[10px] text-stone-500 font-mono mt-1">
-                {overallSummary.paidCount} paid consultations (net of refunds)
+              <p className="text-[10px] text-stone-500 font-mono mt-0.5">
+                Charged minus refunds
               </p>
             </div>
-            <div className="p-4 rounded-xl bg-[#221C1A] border border-stone-800">
-              <span className="text-[10px] font-mono uppercase text-stone-400">Gross Revenue of Lawyer</span>
-              <p className="text-2xl font-serif font-bold text-amber-400 mt-1">
+            <div className="p-3 rounded-xl bg-[#221C1A] border border-stone-800">
+              <span className="text-[10px] font-mono uppercase text-stone-400">Lawyer Earned</span>
+              <p className="text-lg font-serif font-bold text-amber-400 mt-0.5">
                 ₹{formatINR(overallSummary.grossLawyerRevenue)}
               </p>
-              <p className="text-[10px] text-stone-500 font-mono mt-1">
-                Earned ₹{formatINR(overallSummary.netLawyerEarn)} + Escrow ₹{formatINR(overallSummary.inEscrowLawyer)}
+              <p className="text-[10px] text-stone-500 font-mono mt-0.5">
+                Settled ₹{formatINR(overallSummary.netLawyerEarn)} + Escrow ₹{formatINR(overallSummary.inEscrowLawyer)}
               </p>
             </div>
-            <div className="p-4 rounded-xl bg-[#221C1A] border border-stone-800">
-              <span className="text-[10px] font-mono uppercase text-stone-400">Platform Revenue</span>
-              <p className="text-2xl font-serif font-bold text-rose-300 mt-1">
+            <div className="p-3 rounded-xl bg-[#221C1A] border border-stone-800">
+              <span className="text-[10px] font-mono uppercase text-stone-400">Platform (Fee + GST)</span>
+              <p className="text-lg font-serif font-bold text-rose-300 mt-0.5">
                 ₹{formatINR(overallSummary.platformTotal)}
               </p>
-              <p className="text-[10px] text-stone-500 font-mono mt-1">
+              <p className="text-[10px] text-stone-500 font-mono mt-0.5">
                 Fee ₹{formatINR(overallSummary.platformFeeTotal)} + GST ₹{formatINR(overallSummary.platformGstTotal)}
+              </p>
+            </div>
+            <div className="p-3 rounded-xl bg-[#221C1A] border border-stone-800">
+              <span className="text-[10px] font-mono uppercase text-stone-400">Total Refunded</span>
+              <p className="text-lg font-serif font-bold text-pink-400 mt-0.5">
+                ₹{formatINR(overallSummary.totalRefunded)}
+              </p>
+              <p className="text-[10px] text-stone-500 font-mono mt-0.5">
+                {refunds.length} refund records
               </p>
             </div>
           </div>
 
-          <div className="p-5 rounded-2xl bg-[#221C1A] border border-stone-800 space-y-3">
+          <div className="p-4 rounded-2xl bg-[#221C1A] border border-stone-800 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-stone-800">
               <div>
                 <h3 className="font-serif font-bold text-sm text-cream-100">
-                  3D Revenue Distribution Overview
+                  3D Revenue &amp; Refund Distribution Overview
                 </h3>
                 <p className="text-[11px] text-stone-400">
-                  Live comparison of Net Revenue, Gross Lawyer Revenue, and Platform Revenue (Fee + GST).
+                  Live totals from database: Gross Charged, Net Revenue, Lawyer Earned, Platform (Fee + GST), and Refunds.
                 </p>
               </div>
               <span className="text-[10px] font-mono text-stone-400">
-                {overallSummary.totalCount} total bookings
+                {overallSummary.totalCount} total bookings • {companyLedger.length} ledger entries
               </span>
             </div>
 
             <ThreeDBarChart
               bars={[
                 {
+                  label: 'Gross Charged',
+                  sublabel: `${overallSummary.paidCount} paid`,
+                  value: overallSummary.totalCharged,
+                  frontColor: '#3b82f6',
+                  topColor: '#60a5fa',
+                  sideColor: '#2563eb',
+                },
+                {
                   label: 'Net Revenue',
-                  sublabel: 'Collected - Refunds',
+                  sublabel: 'After refunds',
                   value: overallSummary.netRevenue,
                   frontColor: '#10b981',
                   topColor: '#34d399',
                   sideColor: '#059669',
                 },
                 {
-                  label: 'Gross Lawyer Revenue',
+                  label: 'Lawyer Earned',
                   sublabel: 'Settled + Escrow',
                   value: overallSummary.grossLawyerRevenue,
                   frontColor: '#f59e0b',
@@ -405,12 +521,20 @@ export const AdminFinancePage = () => {
                   sideColor: '#d97706',
                 },
                 {
-                  label: 'Platform Revenue',
-                  sublabel: 'Platform Fee + GST',
+                  label: 'Platform Fee+GST',
+                  sublabel: 'Fee + 18% GST',
                   value: overallSummary.platformTotal,
                   frontColor: '#941B2B',
                   topColor: '#c83246',
                   sideColor: '#69121e',
+                },
+                {
+                  label: 'Total Refunded',
+                  sublabel: 'Client refunds',
+                  value: overallSummary.totalRefunded,
+                  frontColor: '#ec4899',
+                  topColor: '#f472b6',
+                  sideColor: '#db2777',
                 },
               ]}
             />
@@ -924,6 +1048,126 @@ export const AdminFinancePage = () => {
                     <tr>
                       <td colSpan={7} className="py-8 text-center text-xs text-stone-500 font-mono">
                         No pending refund claims.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =====================================================================
+          TAB 8: COMPANY LEDGER & EXCEL EXPORT
+          ====================================================================== */}
+      {activeTab === 'COMPANY_LEDGER' && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="p-3 rounded-xl bg-[#221C1A] border border-stone-800">
+              <span className="text-[10px] font-mono uppercase text-stone-400">Company Ledger Entries</span>
+              <p className="text-lg font-serif font-bold text-cream-100 mt-0.5">
+                {filteredCompanyLedger.length}
+              </p>
+              <p className="text-[10px] text-stone-500 font-mono">Wallet, platform fee, GST, refund &amp; payout records</p>
+            </div>
+            <div className="p-3 rounded-xl bg-[#221C1A] border border-stone-800">
+              <span className="text-[10px] font-mono uppercase text-stone-400">Platform Fee + GST Recorded</span>
+              <p className="text-lg font-serif font-bold text-emerald-400 mt-0.5">
+                ₹{formatINR(overallSummary.platformTotal)}
+              </p>
+              <p className="text-[10px] text-stone-500 font-mono">
+                Fee ₹{formatINR(overallSummary.platformFeeTotal)} + GST ₹{formatINR(overallSummary.platformGstTotal)}
+              </p>
+            </div>
+            <div className="p-3 rounded-xl bg-[#221C1A] border border-stone-800">
+              <span className="text-[10px] font-mono uppercase text-stone-400">Refunds Recorded</span>
+              <p className="text-lg font-serif font-bold text-pink-400 mt-0.5">
+                ₹{formatINR(overallSummary.totalRefunded)}
+              </p>
+              <p className="text-[10px] text-stone-500 font-mono">Separate accounting export ready</p>
+            </div>
+          </div>
+
+          <div className="p-4 rounded-2xl bg-[#221C1A] border border-stone-800 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-2 border-b border-stone-800">
+              <div>
+                <h3 className="font-serif font-bold text-sm text-cream-100">
+                  Complete Company Accounting Ledger (Platform Fees, GST, Refunds, Settlements &amp; Payouts)
+                </h3>
+                <p className="text-[11px] text-stone-400">
+                  Separate master financial record for company audit, tax filing, and Excel export.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-stone-500 absolute left-3 top-2.5" />
+                  <input
+                    type="text"
+                    value={searchCompanyLedger}
+                    onChange={(e) => setSearchCompanyLedger(e.target.value)}
+                    placeholder="Filter user, type, ref..."
+                    className="pl-8 pr-3 py-1.5 bg-stone-900 border border-stone-700 rounded-lg text-xs text-stone-200 focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={exportCompanyLedgerCsv}
+                  className="px-3.5 py-1.5 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-emerald-100 border border-emerald-700 text-xs font-mono font-bold flex items-center space-x-1.5 transition cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Download Excel (.CSV)</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-stone-800 text-[10px] font-mono uppercase text-stone-400 bg-stone-950/60">
+                    <th className="py-2.5 px-3">Date &amp; Time</th>
+                    <th className="py-2.5 px-3">Reference</th>
+                    <th className="py-2.5 px-3">Account</th>
+                    <th className="py-2.5 px-3">Ledger Type</th>
+                    <th className="py-2.5 px-3">Amount</th>
+                    <th className="py-2.5 px-3">Status</th>
+                    <th className="py-2.5 px-3">Description</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-stone-800/80">
+                  {filteredCompanyLedger.map((entry) => (
+                    <tr key={entry.publicId} className="hover:bg-stone-800/40 transition">
+                      <td className="py-2.5 px-3 font-mono text-[11px] text-stone-400 whitespace-nowrap">
+                        {entry.createdAt ? new Date(entry.createdAt).toLocaleString('en-IN') : '—'}
+                      </td>
+                      <td className="py-2.5 px-3 font-mono text-[11px] text-cream-100">
+                        {entry.referenceId || entry.publicId}
+                      </td>
+                      <td className="py-2.5 px-3 text-stone-200 font-medium">
+                        {entry.username || entry.userPublicId}
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-stone-900 border border-stone-700 text-amber-300">
+                          {entry.userRole || 'LEDGER'}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 font-mono font-bold text-emerald-400 whitespace-nowrap">
+                        ₹{formatINR(entry.amount)}
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-800">
+                          {entry.status || 'COMPLETED'}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 text-stone-400 max-w-md truncate" title={entry.description}>
+                        {entry.description || '—'}
+                      </td>
+                    </tr>
+                  ))}
+                  {filteredCompanyLedger.length === 0 && (
+                    <tr>
+                      <td colSpan={7} className="py-8 text-center text-xs text-stone-500 font-mono">
+                        No company ledger transactions found.
                       </td>
                     </tr>
                   )}

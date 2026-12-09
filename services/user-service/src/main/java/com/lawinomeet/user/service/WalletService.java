@@ -435,6 +435,29 @@ public class WalletService {
     }
 
     @Transactional(readOnly = true)
+    public List<AdminWithdrawalDto> getCompanyLedgerTransactions() {
+        return transactionRepository.findTop200ByOrderByCreatedAtDesc()
+                .stream()
+                .map(tx -> {
+                    Wallet w = tx.getWallet();
+                    return AdminWithdrawalDto.builder()
+                            .publicId(tx.getPublicId())
+                            .userPublicId(tx.getUserPublicId())
+                            .username(w != null ? w.getUsername() : tx.getUserPublicId())
+                            .userRole(tx.getType() != null ? tx.getType().name() : null)
+                            .amount(tx.getAmount())
+                            .status(tx.getStatus())
+                            .referenceId(tx.getReferenceId())
+                            .description(tx.getDescription())
+                            .paymentMethod(tx.getPaymentMethod())
+                            .balanceAfter(tx.getBalanceAfter())
+                            .createdAt(tx.getCreatedAt())
+                            .build();
+                })
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
     public List<AdminWithdrawalDto> getAdminWithdrawals(String statusFilter) {
         List<WalletTransaction> list;
         if (statusFilter != null && !statusFilter.isBlank() && !"ALL".equalsIgnoreCase(statusFilter)) {

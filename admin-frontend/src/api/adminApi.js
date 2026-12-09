@@ -705,4 +705,13 @@ export const adminApi = {
     };
     setStored('audit_logs', [newEntry, ...logs]);
   },
+
+  getCompanyLedger: async () => {
+    try {
+      const res = await apiClient.get('/api/admin/company-ledger');
+      return { success: true, data: Array.isArray(res.data?.data) ? res.data.data : [] };
+    } catch {
+      return { success: false, data: [] };
+    }
+  },
 };
