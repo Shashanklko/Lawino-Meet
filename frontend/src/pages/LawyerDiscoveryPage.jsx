@@ -128,14 +128,15 @@ const normalizeLawyer = (adv) => {
   const degree = String(adv.degree || adv.education || qualification)
     .replace(/[,;|]?\s*Bar Council(?:\s+of\s+[^,;|]+)?/i, '')
     .trim();
-  const barCouncil = adv.barCouncil || adv.barCouncilName ||
+  const barIdMatch = credentialText.match(/\(([A-Z]{1,4}\/\d{2,6}\/\d{4})\)/i);
+  const barCouncil = (adv.barCouncil || adv.barCouncilName ||
     (adv.stateBar
       ? (/bar council/i.test(adv.stateBar) ? adv.stateBar : `Bar Council of ${adv.stateBar}`)
-      : barCouncilMatch?.[1] || '');
+      : barCouncilMatch?.[1] || '')).replace(/\s*\([A-Z]{1,4}\/\d{2,6}\/\d{4}\)/i, '').trim();
   const barId = adv.barId || adv.barEnrollmentNumber || adv.enrollmentNumber || adv.barNumber ||
     (rawBarCouncilNumber && rawBarCouncilNumber !== qualification && !/bar council|ll\.?b|ll\.?m/i.test(rawBarCouncilNumber)
       ? rawBarCouncilNumber
-      : '');
+      : barIdMatch?.[1] || '');
   const publicId = adv.username || adv.slug || adv.userPublicId || adv.publicId;
 
   return {
@@ -694,19 +695,21 @@ export const LawyerDiscoveryPage = () => {
                               </h3>
                               <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" title="State Bar Verified" />
                             </div>
-                            <div className="mt-0.5 flex max-h-8 min-w-0 flex-wrap items-center gap-x-3 overflow-hidden text-[10px] leading-4 text-[#8C847E]">
-                              <span className="whitespace-nowrap" title={`Bar ID: ${adv.barId || 'Not listed'}`}>
-                                Bar ID: <strong className="font-medium text-[#524B47]">{adv.barId || 'Not listed'}</strong>
-                              </span>
-                              {adv.degree && (
-                                <span className="min-w-0 truncate" title={`Degree: ${adv.degree}`}>
-                                  Degree: <strong className="font-medium text-[#524B47]">{adv.degree}</strong>
+                            <div className="mt-0.5 space-y-0.5 text-[10px] leading-4 text-[#8C847E]">
+                              <div className="flex min-w-0 flex-wrap items-center gap-x-3">
+                                <span className="whitespace-nowrap" title={`Bar ID: ${adv.barId || 'Not listed'}`}>
+                                  Bar ID: <strong className="font-medium text-[#524B47]">{adv.barId || 'Not listed'}</strong>
                                 </span>
-                              )}
+                                {adv.degree && (
+                                  <span className="min-w-0 truncate" title={`Degree: ${adv.degree}`}>
+                                    Degree: <strong className="font-medium text-[#524B47]">{adv.degree}</strong>
+                                  </span>
+                                )}
+                              </div>
                               {adv.barCouncil && (
-                                <span className="min-w-0 truncate" title={adv.barCouncil}>
-                                  {adv.barCouncil}
-                                </span>
+                                <div className="truncate" title={`Bar: ${adv.barCouncil}`}>
+                                  Bar: <strong className="font-medium text-[#524B47]">{adv.barCouncil}</strong>
+                                </div>
                               )}
                             </div>
                           </div>

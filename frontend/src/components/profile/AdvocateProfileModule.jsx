@@ -159,9 +159,13 @@ export const AdvocateProfileModule = ({ user, onSaveToast }) => {
       setState(data.state || '');
       setOfficialEmail(data.emailPublic || user?.email || '');
       setContactPhone(data.phone || '');
-      setBarCouncil(data.barCouncil || '');
-      setEnrollmentNumber(data.enrollmentNumber || '');
-      setEnrollmentYear(data.enrollmentYear ?? null);
+      const qualText = String(data.qualification || '');
+      const parsedCouncil = qualText.match(/(?:[,;|]\s*)(Bar Council(?:\s+of\s+[^,;|(]+)?)/i)?.[1]?.trim() || '';
+      const parsedEnrollment = qualText.match(/\(([A-Z]{1,4}\/\d{2,6}\/\d{4})\)/i)?.[1]?.trim() || '';
+      const parsedYear = parsedEnrollment.match(/\/(\d{4})$/)?.[1];
+      setBarCouncil(data.barCouncil || parsedCouncil || '');
+      setEnrollmentNumber(data.enrollmentNumber || parsedEnrollment || '');
+      setEnrollmentYear(data.enrollmentYear ?? (parsedYear ? Number(parsedYear) : null));
       setEducation(data.qualification || '');
       setSpecializations((data.specializations || []).map((item) => item.name).filter(Boolean).join(', '));
       const services = data.services || [];
@@ -697,7 +701,7 @@ export const AdvocateProfileModule = ({ user, onSaveToast }) => {
                     </span>
                     <LevelBadge level={2} visibility="public" />
                   </div>
-                  <p className="font-serif font-bold text-stone-900 text-xs">{barCouncil}</p>
+                  <p className="font-serif font-bold text-stone-900 text-xs">{barCouncil || 'Not submitted'}</p>
                   <span className="text-[10px] text-stone-400 mt-1 block font-mono">Governing Bar</span>
                 </div>
 
@@ -708,7 +712,7 @@ export const AdvocateProfileModule = ({ user, onSaveToast }) => {
                     </span>
                     <LevelBadge level={2} visibility="verified" />
                   </div>
-                  <p className="font-mono font-bold text-stone-900 text-xs">{enrollmentNumber}</p>
+                  <p className="font-mono font-bold text-stone-900 text-xs">{enrollmentNumber || 'Not submitted'}</p>
                   <span className="text-[10px] text-stone-400 mt-1 block font-mono">Statutory Roll ID</span>
                 </div>
 
@@ -727,11 +731,11 @@ export const AdvocateProfileModule = ({ user, onSaveToast }) => {
               </div>
             </div>
 
-            {/* Professional Headline & Qualifications (Editable) */}
+            {/* Qualifications (Editable) */}
             <div>
               <div className="flex items-center justify-between mb-1">
                 <label className="text-[11px] font-semibold text-stone-700">
-                  Professional Headline &amp; Qualifications
+                  Qualifications
                 </label>
                 <LevelBadge level={1} visibility="public" />
               </div>
