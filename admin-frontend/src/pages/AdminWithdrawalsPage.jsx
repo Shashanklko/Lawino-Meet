@@ -138,59 +138,71 @@ export const AdminWithdrawalsPage = () => {
               {filtered.map((w) => {
                 const isRequested = w.status === 'REQUESTED';
                 const isCompleted = w.status === 'COMPLETED';
+                const isRejected = w.status === 'REJECTED';
 
                 return (
-                  <tr key={w.id} className="hover:bg-stone-800/40 transition">
-                    <td className="py-3 px-4 font-mono font-bold text-cream-100">
+                  <tr key={w.id} className="hover:bg-stone-800/40 transition align-middle">
+                    <td className="py-3 px-4 font-mono font-bold text-cream-100 whitespace-nowrap">
                       <p>{w.id}</p>
-                      <p className="text-[10px] text-stone-500">{w.date}</p>
+                      <p className="text-[10px] font-normal text-stone-500">{w.date}</p>
                     </td>
-                    <td className="py-3 px-4 font-serif font-bold text-cream-100">{w.beneficiaryName}</td>
-                    <td className="py-3 px-4">
+                    <td className="py-3 px-4 font-serif font-bold text-cream-100 whitespace-nowrap">{w.beneficiaryName}</td>
+                    <td className="py-3 px-4 whitespace-nowrap">
                       <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-stone-900 border border-stone-700 text-stone-300">
                         {w.beneficiaryType}
                       </span>
                     </td>
-                    <td className="py-3 px-4 font-mono font-bold text-emerald-400 text-sm">
+                    <td className="py-3 px-4 font-mono font-bold text-emerald-400 text-sm whitespace-nowrap">
                       ₹{(Number(w.requestedAmount) || 0).toLocaleString('en-IN')}
                     </td>
-                    <td className="py-3 px-4 font-mono text-[11px] text-stone-300">
-                      <p className="font-semibold text-cream-100">{w.bankDetails.bankName}</p>
-                      <p className="text-[10px] text-stone-500">{w.bankDetails.accountNumber} ({w.bankDetails.ifsc})</p>
-                      <span className="text-[9px] text-emerald-400 font-bold">● IMPS Validated</span>
+                    <td className="py-3 px-4 font-mono text-[11px] text-stone-300 max-w-xs">
+                      <p className="font-semibold text-cream-100">{w.bankDetails?.bankName || 'BANK'}</p>
+                      <p className="text-[10px] text-stone-400 break-words">
+                        {w.bankDetails?.accountNumber}
+                        {w.bankDetails?.ifsc ? ` (${w.bankDetails.ifsc})` : ''}
+                      </p>
+                      <span className="text-[9px] text-emerald-400 font-bold">
+                        {w.bankDetails?.bankName === 'UPI' ? '● UPI Manual Payout' : '● Bank Transfer (Manual)'}
+                      </span>
                     </td>
-                    <td className="py-3 px-4 font-mono text-[10px] text-stone-500">{w.idempotencyKey}</td>
-                    <td className="py-3 px-4">
+                    <td className="py-3 px-4 font-mono text-[10px] text-stone-500 max-w-[140px]">
+                      <span className="block truncate" title={w.idempotencyKey}>{w.idempotencyKey}</span>
+                    </td>
+                    <td className="py-3 px-4 whitespace-nowrap">
                       <span
                         className={`text-[10px] font-mono px-2 py-0.5 rounded-full font-bold border ${
                           isCompleted
                             ? 'bg-emerald-950/80 text-emerald-300 border-emerald-800'
+                            : isRejected
+                            ? 'bg-rose-950/80 text-rose-300 border-rose-800'
                             : 'bg-amber-950/80 text-amber-300 border-amber-800 animate-pulse'
                         }`}
                       >
                         {w.status}
                       </span>
                     </td>
-                    <td className="py-3 px-4 text-right space-x-1.5">
+                    <td className="py-3 px-4 text-right whitespace-nowrap">
                       {isRequested ? (
-                        <>
+                        <div className="inline-flex items-center justify-end gap-2">
                           <button
                             type="button"
                             onClick={() => setActionModal({ withdrawal: w, action: 'APPROVE' })}
-                            className="px-2.5 py-1 rounded-lg bg-emerald-950 hover:bg-emerald-900 text-emerald-300 text-[11px] font-mono border border-emerald-800 transition cursor-pointer"
+                            className="px-2.5 py-1.5 rounded-lg bg-emerald-950 hover:bg-emerald-900 text-emerald-300 text-[11px] font-mono border border-emerald-800 transition cursor-pointer whitespace-nowrap"
                           >
                             Authorize Transfer
                           </button>
                           <button
                             type="button"
                             onClick={() => setActionModal({ withdrawal: w, action: 'REJECT' })}
-                            className="px-2 py-1 rounded-lg bg-rose-950/70 hover:bg-rose-900 text-rose-300 text-[11px] font-mono border border-rose-800/60 transition cursor-pointer"
+                            className="px-2.5 py-1.5 rounded-lg bg-rose-950/70 hover:bg-rose-900 text-rose-300 text-[11px] font-mono border border-rose-800/60 transition cursor-pointer whitespace-nowrap"
                           >
                             Reject
                           </button>
-                        </>
+                        </div>
                       ) : (
-                        <span className="text-[11px] font-mono text-stone-500">Transferred</span>
+                        <span className="text-[11px] font-mono text-stone-500">
+                          {isRejected ? 'Rejected' : 'Transferred'}
+                        </span>
                       )}
                     </td>
                   </tr>
