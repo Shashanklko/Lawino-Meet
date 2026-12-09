@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { Navbar } from '../common/Navbar';
 import { Footer } from '../common/Footer';
@@ -16,6 +16,40 @@ export const AppLayout = () => {
   const { mobileThreadOpen } = useChat();
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [maintenanceState, setMaintenanceState] = useState({ active: false, message: '' });
+
+  useEffect(() => {
+    let mounted = true;
+    const fetchSettings = async () => {
+      try {
+        const res = await fetch('/api/platform/settings');
+        if (!res.ok) return;
+        const json = await res.json();
+        const data = json?.data;
+        if (mounted && data) {
+          setMaintenanceState({
+            active: Boolean(data.maintenanceMode),
+            message: data.maintenanceMessage || 'Platform is currently under scheduled maintenance. New bookings are paused.',
+          });
+        }
+      } catch {
+        // Ignore transient network errors
+      }
+    };
+    fetchSettings();
+    const interval = setInterval(fetchSettings, 30000);
+    return () => {
+      mounted = false;
+      clearInterval(interval);
+    };
+  }, []);
+
+  const maintenanceBanner = maintenanceState.active ? (
+    <div className="bg-rose-900 text-rose-50 px-4 py-2 text-xs font-medium text-center border-b border-rose-700 z-40">
+      <span className="font-bold uppercase tracking-wide mr-2">Maintenance Mode:</span>
+      <span>{maintenanceState.message}</span>
+    </div>
+  ) : null;
 
   const isMeeting = location.pathname.startsWith('/meeting');
   const isAuthRoute = location.pathname === '/login' || location.pathname === '/register';
@@ -69,6 +103,7 @@ export const AppLayout = () => {
 
         {/* CRM Main Workspace */}
         <div className="flex-1 flex flex-col h-full overflow-hidden min-w-0">
+          {maintenanceBanner}
           <CrmHeader onOpenMobileMenu={() => setMobileMenuOpen(true)} />
           <main
             className={`flex-1 min-w-0 ${
@@ -99,6 +134,7 @@ export const AppLayout = () => {
   // =========================================================================
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF6EE] text-[#2E2A29] transition-colors duration-500">
+      {maintenanceBanner}
       <Navbar />
       <main className="flex-1">
         <Outlet />

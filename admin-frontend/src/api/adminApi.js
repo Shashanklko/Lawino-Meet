@@ -584,33 +584,31 @@ export const adminApi = {
   },
 
   // ==========================================
-  // Settings & Configuration
+  // Settings & Configuration (Live DB-backed)
   // ==========================================
   getSettings: async () => {
-    return {
-      success: true,
-      data: getStored('settings', {
-        platformCommissionPercent: 10,
-        gstRatePercent: 18,
-        minWithdrawalThreshold: 1000,
-        autoApprovalTimeoutHours: 24,
-        allowDirectMessaging: true,
-        enableEscrowProtection: true,
-      }),
-    };
+    try {
+      const res = await apiClient.get('/api/admin/settings');
+      return { success: true, data: res.data?.data || {} };
+    } catch (e) {
+      return {
+        success: false,
+        message: e.response?.data?.message || 'Failed to load platform settings.',
+        data: {},
+      };
+    }
   },
 
   updateSettings: async (newSettings, reason = 'Policy update by Super Admin') => {
-    const current = getStored('settings', {});
-    const updated = {
-      ...current,
+    const res = await apiClient.put('/api/admin/settings', {
       ...newSettings,
-      lastUpdated: new Date().toISOString(),
-      updatedBy: 'Super Admin',
+      reason,
+    });
+    return {
+      success: true,
+      data: res.data?.data?.settings || res.data?.data || {},
+      maintenanceBroadcastCount: res.data?.data?.maintenanceBroadcastCount || 0,
     };
-    setStored('settings', updated);
-    adminApi.recordAuditLog('SYSTEM_SETTINGS_UPDATED', 'CONFIGURATION', 'GLOBAL', 'UPDATED', reason);
-    return { success: true, data: updated };
   },
 
   // ==========================================

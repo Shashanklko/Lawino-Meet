@@ -26,6 +26,7 @@ public class WalletService {
 
     private final WalletRepository walletRepository;
     private final WalletTransactionRepository transactionRepository;
+    private final PlatformSettingsService platformSettingsService;
 
     @Transactional
     public Wallet getOrCreateWalletEntity(String userPublicId, String username, String role) {
@@ -382,6 +383,14 @@ public class WalletService {
     public WalletResponse withdraw(UserPrincipal principal, WithdrawFundsRequest request) {
         if (request.getAmount() == null || request.getAmount().compareTo(BigDecimal.ZERO) <= 0) {
             throw new ApiException("Withdrawal amount must be greater than zero.", HttpStatus.BAD_REQUEST, "INVALID_AMOUNT");
+        }
+
+        BigDecimal minWithdrawal = platformSettingsService.getSettings().getMinimumWithdrawalAmount();
+        if (minWithdrawal != null && request.getAmount().compareTo(minWithdrawal) < 0) {
+            throw new ApiException(
+                    "Minimum withdrawal amount is ₹" + minWithdrawal.stripTrailingZeros().toPlainString() + ".",
+                    HttpStatus.BAD_REQUEST,
+                    "BELOW_MINIMUM_WITHDRAWAL");
         }
 
         Wallet wallet = walletRepository.findByUserPublicIdForUpdate(principal.getPublicId())

@@ -179,16 +179,16 @@ class WalletFeePolicyTest {
     void testWithdrawalRequiresAdminApprovalAndRejectRestoresBalance() {
         String lawyerId = UUID.randomUUID().toString();
         UserPrincipal lawyer = UserPrincipal.create(lawyerId, "adv_withdraw", "adv@example.com", "LAWYER");
-        seedClientBalance(lawyerId, new BigDecimal("1500.00"));
+        seedClientBalance(lawyerId, new BigDecimal("3000.00"));
 
         WithdrawFundsRequest req1 = new WithdrawFundsRequest();
-        req1.setAmount(new BigDecimal("500.00"));
+        req1.setAmount(new BigDecimal("1500.00"));
         req1.setPayoutMethod("UPI");
         req1.setUpiId("adv@okaxis");
         walletService.withdraw(lawyer, req1);
 
         Wallet afterRequest = walletRepository.findByUserPublicId(lawyerId).orElseThrow();
-        assertThat(afterRequest.getBalance()).isEqualByComparingTo("1000.00");
+        assertThat(afterRequest.getBalance()).isEqualByComparingTo("1500.00");
 
         var pendingList = walletService.getAdminWithdrawals("PENDING");
         assertThat(pendingList).hasSize(1);
@@ -201,11 +201,11 @@ class WalletFeePolicyTest {
         );
         assertThat(approved.getStatus()).isEqualTo(TransactionStatus.SUCCESS);
         assertThat(walletRepository.findByUserPublicId(lawyerId).orElseThrow().getBalance())
-                .isEqualByComparingTo("1000.00");
+                .isEqualByComparingTo("1500.00");
 
         // Second withdrawal gets rejected -> balance restored
         WithdrawFundsRequest req2 = new WithdrawFundsRequest();
-        req2.setAmount(new BigDecimal("400.00"));
+        req2.setAmount(new BigDecimal("1000.00"));
         req2.setPayoutMethod("BANK");
         req2.setAccountHolder("Adv Withdraw");
         req2.setAccountNumber("1234567890");
@@ -213,7 +213,7 @@ class WalletFeePolicyTest {
         walletService.withdraw(lawyer, req2);
 
         assertThat(walletRepository.findByUserPublicId(lawyerId).orElseThrow().getBalance())
-                .isEqualByComparingTo("600.00");
+                .isEqualByComparingTo("500.00");
 
         var pendingSecond = walletService.getAdminWithdrawals("PENDING");
         assertThat(pendingSecond).hasSize(1);
@@ -223,7 +223,7 @@ class WalletFeePolicyTest {
         );
         assertThat(rejected.getStatus()).isEqualTo(TransactionStatus.FAILED);
         assertThat(walletRepository.findByUserPublicId(lawyerId).orElseThrow().getBalance())
-                .isEqualByComparingTo("1000.00");
+                .isEqualByComparingTo("1500.00");
     }
 
     @Test

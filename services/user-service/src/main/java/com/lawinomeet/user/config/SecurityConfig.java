@@ -36,7 +36,7 @@ public class SecurityConfig {
                     "/api/wallet/deduct-appointment",
                     "/api/wallet/settle-appointment"
                 ).permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/lawyers/**", "/api/firms/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/lawyers/**", "/api/firms/**", "/api/platform/settings").permitAll()
                 .anyRequest().authenticated()
             );
 

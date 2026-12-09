@@ -56,6 +56,11 @@ public class AppointmentService {
 
     @Transactional
     public AppointmentResponse bookAppointment(UserPrincipal client, CreateAppointmentRequest request) {
+        LivePlatformSettings liveSettings = fetchLivePlatformSettings();
+        if (liveSettings.maintenanceMode()) {
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "MAINTENANCE_MODE", liveSettings.maintenanceMessage());
+        }
+
         Instant now = Instant.now();
         Instant startTime;
         Instant endTime;
@@ -177,7 +182,7 @@ public class AppointmentService {
         BigDecimal fee = request.getFee() != null && request.getFee().compareTo(BigDecimal.ZERO) > 0
                 ? request.getFee()
                 : new BigDecimal("1500.00");
-        FeeBreakdown fees = calculateFees(fee);
+        FeeBreakdown fees = calculateFees(fee, liveSettings);
 
         String chamberAddr = null;
         String directions = null;
@@ -211,7 +216,7 @@ public class AppointmentService {
                 .chamberAddress(chamberAddr)
                 .directionsInstructions(directions)
                 .requestedAt(now)
-                .responseDeadline(now.plus(48, ChronoUnit.HOURS))
+                .responseDeadline(now.plus(liveSettings.appointmentResponseExpiryHours(), ChronoUnit.HOURS))
                 .build();
 
         Appointment saved = appointmentRepository.save(appointment);
@@ -442,6 +447,11 @@ public class AppointmentService {
 
     @Transactional
     public AppointmentResponse payAppointment(UserPrincipal client, String appointmentPublicId) {
+        LivePlatformSettings liveSettings = fetchLivePlatformSettings();
+        if (liveSettings.maintenanceMode()) {
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "MAINTENANCE_MODE", liveSettings.maintenanceMessage());
+        }
+
         Appointment appointment = getAppointmentOrThrow(appointmentPublicId);
 
         if (!appointment.getClientUserPublicId().equals(client.getPublicId())) {
@@ -587,6 +597,7 @@ public class AppointmentService {
         appointment.setCancellationReason(request != null ? request.getReason() : null);
 
         if ("PAID".equalsIgnoreCase(appointment.getPaymentStatus())) {
+            LivePlatformSettings liveSettings = fetchLivePlatformSettings();
             FeeBreakdown fees = getOrCreateFeeBreakdown(appointment, true);
             BigDecimal refundAmount;
             BigDecimal lawyerRetained;
@@ -598,29 +609,32 @@ public class AppointmentService {
                 Instant scheduledStart = appointment.getStartTime() != null
                         ? appointment.getStartTime()
                         : appointment.getSlot() != null ? appointment.getSlot().getStartTime() : null;
-                boolean atLeastTwoHoursBefore = scheduledStart == null ||
-                        !now.isAfter(scheduledStart.minus(2, ChronoUnit.HOURS));
-                if (atLeastTwoHoursBefore) {
+                int cutoffHours = liveSettings.cancellationFreeWindowHours();
+                boolean atLeastCutoffBefore = scheduledStart == null ||
+                        !now.isAfter(scheduledStart.minus(cutoffHours, ChronoUnit.HOURS));
+                if (atLeastCutoffBefore) {
                     Instant startOfMonth = LocalDate.now(ZoneOffset.UTC).withDayOfMonth(1)
                             .atStartOfDay().toInstant(ZoneOffset.UTC);
                     long usedFreeThisMonth = appointmentRepository.countClientCancellationsByPolicySince(
                             appointment.getClientUserPublicId(),
                             "CLIENT_CANCEL_FREE_MONTHLY_LAWYER_FEE",
                             startOfMonth);
-                    if (usedFreeThisMonth == 0) {
-                        // 1 free cancellation per month (>= 2h before start): 100% of lawyer fee refunded; platform + GST non-refundable.
+                    if (usedFreeThisMonth < liveSettings.freeCancellationsPerMonth()) {
+                        // Free monthly cancellation (>= cutoff before start): 100% of lawyer fee refunded; platform + GST non-refundable.
                         refundAmount = fees.lawyerFee();
                         lawyerRetained = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
                         refundPolicy = "CLIENT_CANCEL_FREE_MONTHLY_LAWYER_FEE";
                     } else {
-                        // Subsequent >= 2h cancellations in same month: 1:9 split (10% lawyer, 90% refunded to client).
-                        refundAmount = fees.lawyerFee().multiply(new BigDecimal("0.90")).setScale(2, RoundingMode.HALF_UP);
+                        BigDecimal stdRatio = liveSettings.standardCancelRefundPercent()
+                                .divide(new BigDecimal("100"), 4, RoundingMode.HALF_UP);
+                        refundAmount = fees.lawyerFee().multiply(stdRatio).setScale(2, RoundingMode.HALF_UP);
                         lawyerRetained = fees.lawyerFee().subtract(refundAmount);
                         refundPolicy = "CLIENT_CANCEL_90_PERCENT_LAWYER_FEE";
                     }
                 } else {
-                    // Within 2 hours of meeting start: 2:8 split (20% lawyer, 80% refunded to client).
-                    refundAmount = fees.lawyerFee().multiply(new BigDecimal("0.80")).setScale(2, RoundingMode.HALF_UP);
+                    BigDecimal lateRatio = liveSettings.lateCancelRefundPercent()
+                            .divide(new BigDecimal("100"), 4, RoundingMode.HALF_UP);
+                    refundAmount = fees.lawyerFee().multiply(lateRatio).setScale(2, RoundingMode.HALF_UP);
                     lawyerRetained = fees.lawyerFee().subtract(refundAmount);
                     refundPolicy = "CLIENT_CANCEL_WITHIN_2_HOURS_80_PERCENT_LAWYER_FEE";
                 }
@@ -971,12 +985,84 @@ public class AppointmentService {
     }
 
     private FeeBreakdown calculateFees(BigDecimal lawyerFee) {
+        return calculateFees(lawyerFee, fetchLivePlatformSettings());
+    }
+
+    private FeeBreakdown calculateFees(BigDecimal lawyerFee, LivePlatformSettings liveSettings) {
         BigDecimal base = lawyerFee.setScale(2, RoundingMode.HALF_UP);
-        BigDecimal platformFee = base.multiply(PLATFORM_FEE_RATE).setScale(2, RoundingMode.HALF_UP);
-        BigDecimal gst = platformFee.multiply(PLATFORM_GST_RATE).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal feeRate = liveSettings.platformCommissionPercent().divide(new BigDecimal("100"), 4, RoundingMode.HALF_UP);
+        BigDecimal gstRate = liveSettings.platformGstPercent().divide(new BigDecimal("100"), 4, RoundingMode.HALF_UP);
+        BigDecimal platformFee = base.multiply(feeRate).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal gst = platformFee.multiply(gstRate).setScale(2, RoundingMode.HALF_UP);
         BigDecimal total = base.add(platformFee).add(gst).setScale(2, RoundingMode.HALF_UP);
         return new FeeBreakdown(base, platformFee, gst, total);
     }
+
+    @SuppressWarnings("unchecked")
+    private LivePlatformSettings fetchLivePlatformSettings() {
+        try {
+            Map<String, Object> body = restTemplate.getForObject(userServiceUrl + "/api/platform/settings", Map.class);
+            Object dataObj = body != null ? body.get("data") : null;
+            if (dataObj instanceof Map<?, ?> data) {
+                return new LivePlatformSettings(
+                        parseBd(data.get("platformCommissionPercent"), new BigDecimal("10.00")),
+                        parseBd(data.get("platformGstPercent"), new BigDecimal("18.00")),
+                        parseIntVal(data.get("appointmentResponseExpiryHours"), 48),
+                        parseIntVal(data.get("cancellationFreeWindowHours"), 2),
+                        parseIntVal(data.get("freeCancellationsPerMonth"), 1),
+                        parseBd(data.get("standardCancelRefundPercent"), new BigDecimal("90.00")),
+                        parseBd(data.get("lateCancelRefundPercent"), new BigDecimal("80.00")),
+                        Boolean.parseBoolean(String.valueOf(data.get("maintenanceMode"))),
+                        data.get("maintenanceMessage") != null && !String.valueOf(data.get("maintenanceMessage")).isBlank()
+                                ? String.valueOf(data.get("maintenanceMessage"))
+                                : "Platform is currently under maintenance. New bookings are temporarily paused."
+                );
+            }
+        } catch (Exception ex) {
+            log.warn("Could not fetch live platform settings from user-service; using defaults: {}", ex.getMessage());
+        }
+        return new LivePlatformSettings(
+                PLATFORM_FEE_RATE.multiply(new BigDecimal("100")),
+                PLATFORM_GST_RATE.multiply(new BigDecimal("100")),
+                48,
+                2,
+                1,
+                new BigDecimal("90.00"),
+                new BigDecimal("80.00"),
+                false,
+                "Platform is currently under maintenance. New bookings are temporarily paused."
+        );
+    }
+
+    private BigDecimal parseBd(Object val, BigDecimal fallback) {
+        if (val == null) return fallback;
+        try {
+            return new BigDecimal(String.valueOf(val));
+        } catch (Exception e) {
+            return fallback;
+        }
+    }
+
+    private int parseIntVal(Object val, int fallback) {
+        if (val == null) return fallback;
+        try {
+            return Integer.parseInt(String.valueOf(val));
+        } catch (Exception e) {
+            return fallback;
+        }
+    }
+
+    private record LivePlatformSettings(
+            BigDecimal platformCommissionPercent,
+            BigDecimal platformGstPercent,
+            int appointmentResponseExpiryHours,
+            int cancellationFreeWindowHours,
+            int freeCancellationsPerMonth,
+            BigDecimal standardCancelRefundPercent,
+            BigDecimal lateCancelRefundPercent,
+            boolean maintenanceMode,
+            String maintenanceMessage
+    ) {}
 
     private record FeeBreakdown(BigDecimal lawyerFee, BigDecimal platformFee, BigDecimal platformGst, BigDecimal totalCharge) {}
 

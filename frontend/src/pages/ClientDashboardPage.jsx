@@ -52,11 +52,13 @@ const formatAdvocateName = (name) => {
   return clean.toLowerCase().startsWith('adv.') ? clean : `Adv. ${clean}`;
 };
 
-const getAppointmentFeeBreakdown = (appointment) => {
+const getAppointmentFeeBreakdown = (appointment, liveSettings = null) => {
   const lawyerFee = Number(appointment?.fee ?? appointment?.service?.price ?? 1500);
   const roundCurrency = (value) => Math.round((value + Number.EPSILON) * 100) / 100;
-  const platformFee = Number(appointment?.platformFee ?? roundCurrency(lawyerFee * 0.10));
-  const platformGst = Number(appointment?.platformGst ?? roundCurrency(platformFee * 0.18));
+  const feeRate = Number(liveSettings?.platformCommissionPercent ?? 10) / 100;
+  const gstRate = Number(liveSettings?.platformGstPercent ?? 18) / 100;
+  const platformFee = Number(appointment?.platformFee ?? roundCurrency(lawyerFee * feeRate));
+  const platformGst = Number(appointment?.platformGst ?? roundCurrency(platformFee * gstRate));
   const totalCharge = Number(appointment?.totalCharge ?? roundCurrency(lawyerFee + platformFee + platformGst));
   return { lawyerFee, platformFee, platformGst, totalCharge };
 };
@@ -170,7 +172,17 @@ export const ClientDashboardPage = () => {
   const [appointments, setAppointments] = useState([]);
   const [advocates, setAdvocates] = useState([]);
   const [firms, setFirms] = useState([]);
+  const [platformSettings, setPlatformSettings] = useState(null);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    fetch('/api/platform/settings')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (j?.data) setPlatformSettings(j.data);
+      })
+      .catch(() => {});
+  }, []);
   const [activeTab, setActiveTab] = useState('ONGOING'); // 'REQUESTS' | 'ONGOING' | 'COMPLETED' | 'HISTORY'
   const [viewMode, setViewMode] = useState('CARDS'); // 'CARDS' | 'TABLE'
 
@@ -2155,7 +2167,13 @@ export const ClientDashboardPage = () => {
           MODAL: AUTHORIZE RETAINER & 10% PLATFORM SERVICE FEE BREAKDOWN
       ====================================================================== */}
       {payingAppointmentModal && (() => {
-        const { lawyerFee: advFee, platformFee, platformGst, totalCharge: totalAmount } = getAppointmentFeeBreakdown(payingAppointmentModal);
+        const { lawyerFee: advFee, platformFee, platformGst, totalCharge: totalAmount } = getAppointmentFeeBreakdown(payingAppointmentModal, platformSettings);
+        const commPct = Number(platformSettings?.platformCommissionPercent ?? 10);
+        const gstPct = Number(platformSettings?.platformGstPercent ?? 18);
+        const cutoffHrs = Number(platformSettings?.cancellationFreeWindowHours ?? 2);
+        const freePerMonth = Number(platformSettings?.freeCancellationsPerMonth ?? 1);
+        const stdRefundPct = Number(platformSettings?.standardCancelRefundPercent ?? 90);
+        const lateRefundPct = Number(platformSettings?.lateCancelRefundPercent ?? 80);
 
         return (
           <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
@@ -2213,7 +2231,7 @@ export const ClientDashboardPage = () => {
                 </div>
                 <div className="flex items-center justify-between text-stone-700">
                   <div className="flex items-center space-x-1">
-                    <span>Platform Service Fee (10%)</span>
+                    <span>Platform Service Fee ({commPct}%)</span>
                     <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-amber-100 text-amber-900 font-semibold">
                       Platform Fee
                     </span>
@@ -2221,7 +2239,7 @@ export const ClientDashboardPage = () => {
                   <span className="font-semibold text-amber-900">₹{(Number(platformFee) || 0).toLocaleString('en-IN')}</span>
                 </div>
                 <div className="flex items-center justify-between text-stone-700">
-                  <span>GST (18% on platform fee)</span>
+                  <span>GST ({gstPct}% on platform fee)</span>
                   <span className="font-semibold text-stone-900">₹{platformGst.toLocaleString('en-IN')}</span>
                 </div>
                 <div className="pt-2 border-t border-stone-200 flex items-center justify-between text-sm font-bold text-stone-900">
@@ -2233,7 +2251,7 @@ export const ClientDashboardPage = () => {
               </div>
 
               <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-[10px] leading-relaxed text-amber-900">
-                Client cancellation ≥ 2 hours before start: 1 free cancellation per month (100% lawyer fee), then 1:9 (90% refunded, 10% lawyer). Within 2 hours: 2:8 (80% refunded, 20% lawyer). Platform fee & GST are non-refundable for client cancellations. For platform/lawyer errors, raise a concern for Admin manual full refund.
+                Client cancellation ≥ {cutoffHrs} hours before start: {freePerMonth} free cancellation per month (100% lawyer fee), then {stdRefundPct}% refunded ({100 - stdRefundPct}% lawyer). Within {cutoffHrs} hours: {lateRefundPct}% refunded ({100 - lateRefundPct}% lawyer). Platform fee &amp; GST are non-refundable for client cancellations. For platform/lawyer errors, raise a concern for Admin manual full refund.
               </p>
 
               {/* Payment Source: Retainer Wallet */}

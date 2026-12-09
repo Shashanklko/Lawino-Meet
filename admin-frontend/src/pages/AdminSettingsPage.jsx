@@ -3,38 +3,58 @@ import {
   Sliders,
   Save,
   CheckCircle2,
-  AlertTriangle,
   Lock,
   ShieldCheck,
   Clock,
   DollarSign,
-  Zap,
+  Percent,
+  BellRing,
+  AlertTriangle,
 } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
 
 export const AdminSettingsPage = () => {
   const [settings, setSettings] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [updateReason, setUpdateReason] = useState('');
   const [toastMessage, setToastMessage] = useState('');
+  const [errorMessage, setErrorMessage] = useState('');
 
   // Editable Form fields
   const [commissionRate, setCommissionRate] = useState(10);
-  const [expiryHours, setExpiryHours] = useState(24);
-  const [cancelHours, setCancelHours] = useState(4);
+  const [gstRate, setGstRate] = useState(18);
+  const [expiryHours, setExpiryHours] = useState(48);
+  const [cancelHours, setCancelHours] = useState(2);
+  const [freeCancellationsPerMonth, setFreeCancellationsPerMonth] = useState(1);
+  const [standardCancelRefundPercent, setStandardCancelRefundPercent] = useState(90);
+  const [lateCancelRefundPercent, setLateCancelRefundPercent] = useState(80);
   const [minWithdrawal, setMinWithdrawal] = useState(1000);
   const [maintenanceMode, setMaintenanceMode] = useState(false);
+  const [maintenanceMessage, setMaintenanceMessage] = useState(
+    'Platform is currently under maintenance. New appointment bookings and checkouts are temporarily paused while ongoing hearings continue safely.'
+  );
 
   const loadSettings = async () => {
     setLoading(true);
     const res = await adminApi.getSettings();
-    if (res.success) {
-      setSettings(res.data);
-      setCommissionRate(res.data.platformCommissionPercent || 10);
-      setExpiryHours(res.data.appointmentResponseExpiryHours || 24);
-      setCancelHours(res.data.cancellationFreeWindowHours || 4);
-      setMinWithdrawal(res.data.minimumWithdrawalAmount || 1000);
-      setMaintenanceMode(res.data.maintenanceMode || false);
+    if (res.success && res.data) {
+      const d = res.data;
+      setSettings(d);
+      setCommissionRate(d.platformCommissionPercent ?? 10);
+      setGstRate(d.platformGstPercent ?? 18);
+      setExpiryHours(d.appointmentResponseExpiryHours ?? 48);
+      setCancelHours(d.cancellationFreeWindowHours ?? 2);
+      setFreeCancellationsPerMonth(d.freeCancellationsPerMonth ?? 1);
+      setStandardCancelRefundPercent(d.standardCancelRefundPercent ?? 90);
+      setLateCancelRefundPercent(d.lateCancelRefundPercent ?? 80);
+      setMinWithdrawal(d.minimumWithdrawalAmount ?? 1000);
+      setMaintenanceMode(Boolean(d.maintenanceMode));
+      if (d.maintenanceMessage) {
+        setMaintenanceMessage(d.maintenanceMessage);
+      }
+    } else {
+      setErrorMessage(res.message || 'Could not load settings from server.');
     }
     setLoading(false);
   };
@@ -46,36 +66,60 @@ export const AdminSettingsPage = () => {
   const handleSaveSettings = async (e) => {
     e.preventDefault();
     if (!updateReason.trim()) {
-      alert('Please state a valid administrative reason for modifying platform configuration.');
+      setErrorMessage('Please enter a short reason for this change.');
       return;
     }
 
-    const payload = {
-      platformCommissionPercent: Number(commissionRate),
-      appointmentResponseExpiryHours: Number(expiryHours),
-      cancellationFreeWindowHours: Number(cancelHours),
-      minimumWithdrawalAmount: Number(minWithdrawal),
-      maintenanceMode,
-    };
+    setSaving(true);
+    setErrorMessage('');
+    try {
+      const payload = {
+        platformCommissionPercent: Number(commissionRate),
+        platformGstPercent: Number(gstRate),
+        appointmentResponseExpiryHours: Number(expiryHours),
+        cancellationFreeWindowHours: Number(cancelHours),
+        freeCancellationsPerMonth: Number(freeCancellationsPerMonth),
+        standardCancelRefundPercent: Number(standardCancelRefundPercent),
+        lateCancelRefundPercent: Number(lateCancelRefundPercent),
+        minimumWithdrawalAmount: Number(minWithdrawal),
+        maintenanceMode: Boolean(maintenanceMode),
+        maintenanceMessage: maintenanceMessage.trim(),
+      };
 
-    await adminApi.updateSettings(payload, updateReason.trim());
-    setToastMessage('Platform configuration updated and recorded in audit log.');
-    setUpdateReason('');
-    loadSettings();
-    setTimeout(() => setToastMessage(''), 3500);
+      const res = await adminApi.updateSettings(payload, updateReason.trim());
+      const broadcastInfo =
+        res.maintenanceBroadcastCount > 0
+          ? ` Sent alert notification to ${res.maintenanceBroadcastCount} users (Clients, Lawyers & Firms).`
+          : '';
+      setToastMessage(`Settings saved and applied live across the platform.${broadcastInfo}`);
+      setUpdateReason('');
+      await loadSettings();
+      setTimeout(() => setToastMessage(''), 5000);
+    } catch (err) {
+      setErrorMessage(err?.response?.data?.message || 'Failed to save platform settings.');
+    } finally {
+      setSaving(false);
+    }
   };
 
-  if (loading || !settings) {
-    return <div className="py-20 text-center text-xs text-stone-400 font-mono">Loading System Settings...</div>;
+  if (loading && !settings) {
+    return <div className="py-20 text-center text-xs text-stone-400 font-mono">Loading Platform Settings...</div>;
   }
 
+  // Live ₹100 sample preview
+  const sampleFee = 100;
+  const samplePlatformFee = (sampleFee * (Number(commissionRate) || 0)) / 100;
+  const sampleGst = (samplePlatformFee * (Number(gstRate) || 0)) / 100;
+  const sampleTotal = sampleFee + samplePlatformFee + sampleGst;
+  const sampleStdRefund = (sampleFee * (Number(standardCancelRefundPercent) || 0)) / 100;
+  const sampleLateRefund = (sampleFee * (Number(lateCancelRefundPercent) || 0)) / 100;
+
   return (
-    <div className="space-y-6 animate-in fade-in duration-300">
-      {/* Toast Alert */}
+    <div className="space-y-5 animate-in fade-in duration-300">
       {toastMessage && (
         <div className="p-3.5 px-4 rounded-xl bg-emerald-950/80 border border-emerald-700 text-emerald-200 text-xs flex items-center justify-between shadow-lg">
           <div className="flex items-center space-x-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
             <span>{toastMessage}</span>
           </div>
           <button type="button" onClick={() => setToastMessage('')} className="text-emerald-400 font-bold ml-2">
@@ -84,74 +128,182 @@ export const AdminSettingsPage = () => {
         </div>
       )}
 
+      {errorMessage && (
+        <div className="p-3.5 px-4 rounded-xl bg-rose-950/80 border border-rose-700 text-rose-200 text-xs flex items-center justify-between shadow-lg">
+          <div className="flex items-center space-x-2">
+            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+            <span>{errorMessage}</span>
+          </div>
+          <button type="button" onClick={() => setErrorMessage('')} className="text-rose-400 font-bold ml-2">
+            ✕
+          </button>
+        </div>
+      )}
+
       {/* Header */}
-      <div className="pb-4 border-b border-stone-800">
-        <h2 className="text-lg font-serif font-bold text-cream-100 flex items-center space-x-2">
-          <Sliders className="w-5 h-5 text-amber-500" />
-          <span>Global Platform Configuration &amp; Business Rules</span>
-        </h2>
-        <p className="text-xs text-stone-400 font-sans mt-0.5">
-          Configure statutory platform commission percentages, cancellation windows, and operational safety guardrails.
-        </p>
+      <div className="pb-4 border-b border-stone-800 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-lg font-serif font-bold text-cream-100 flex items-center space-x-2">
+            <Sliders className="w-5 h-5 text-amber-500" />
+            <span>Platform Rules &amp; Settings</span>
+          </h2>
+          <p className="text-xs text-stone-400 font-sans mt-0.5">
+            Any change saved here is stored in the database and takes effect immediately for bookings, fees, refunds, and withdrawals.
+          </p>
+        </div>
+        {settings?.updatedAt && (
+          <span className="text-[10px] font-mono text-stone-400 bg-stone-900 border border-stone-800 px-3 py-1 rounded-full">
+            Last saved: {new Date(settings.updatedAt).toLocaleString('en-IN')}
+          </span>
+        )}
       </div>
 
-      {/* Super Admin Authorization Notice */}
-      <div className="p-3.5 rounded-xl border border-purple-900/40 bg-purple-950/30 text-[11px] text-purple-200 flex items-start space-x-2.5">
+      {/* Super Admin Notice */}
+      <div className="p-3 rounded-xl border border-purple-900/40 bg-purple-950/30 text-[11px] text-purple-200 flex items-start space-x-2.5">
         <Lock className="w-4 h-4 text-purple-400 shrink-0 mt-0.5" />
         <div>
-          <strong className="text-cream-100">Super Administrator Authority Required:</strong> Changes to platform business parameters immediately affect nationwide consultation checkout totals, settlement balances, and auto-expiry schedulers. All modifications require an audit reason.
+          <strong className="text-cream-100">Live Platform Control:</strong> Updating these rules affects new bookings, client checkout totals, refund splits, and lawyer payouts right away.
         </div>
       </div>
 
-      <form onSubmit={handleSaveSettings} className="space-y-6">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          {/* Platform Commission Card */}
-          <div className="p-5 rounded-2xl bg-[#221C1A] border border-stone-800 space-y-3 text-xs">
+      <form onSubmit={handleSaveSettings} className="space-y-5">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {/* 1. Fee & GST Rules */}
+          <div className="p-4 rounded-2xl bg-[#221C1A] border border-stone-800 space-y-3 text-xs">
             <div className="flex items-center space-x-2 pb-2 border-b border-stone-800">
               <DollarSign className="w-4 h-4 text-amber-500" />
               <h3 className="font-serif font-bold text-sm text-cream-100">
-                Statutory Platform Commission Surcharge
+                Platform Fee &amp; GST
               </h3>
             </div>
             <p className="text-stone-400 text-[11px] leading-relaxed">
-              Configured rate added to client checkout invoices (e.g. 10% on advocate's fee). Advocate only receives their set consultation fee.
+              Total charged to client = Lawyer Fee + Platform Fee + GST on Platform Fee. The lawyer keeps 100% of their fee.
             </p>
-
-            <div>
-              <label className="block text-[10px] font-mono text-stone-400 uppercase mb-1">
-                Platform Surcharge Percentage (%)
-              </label>
-              <input
-                type="number"
-                min="0"
-                max="30"
-                value={commissionRate}
-                onChange={(e) => setCommissionRate(e.target.value)}
-                className="w-full bg-stone-900 border border-stone-700 rounded-xl p-2.5 text-xs text-stone-200 font-mono font-bold focus:outline-none focus:border-amber-500"
-              />
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[10px] font-mono text-stone-400 uppercase mb-1">
+                  Platform Fee (%)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  max="50"
+                  step="0.5"
+                  value={commissionRate}
+                  onChange={(e) => setCommissionRate(e.target.value)}
+                  className="w-full bg-stone-900 border border-stone-700 rounded-xl p-2.5 text-xs text-stone-200 font-mono font-bold focus:outline-none focus:border-amber-500"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-mono text-stone-400 uppercase mb-1">
+                  GST on Platform Fee (%)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  max="50"
+                  step="0.5"
+                  value={gstRate}
+                  onChange={(e) => setGstRate(e.target.value)}
+                  className="w-full bg-stone-900 border border-stone-700 rounded-xl p-2.5 text-xs text-stone-200 font-mono font-bold focus:outline-none focus:border-amber-500"
+                />
+              </div>
+            </div>
+            <div className="p-2.5 rounded-lg bg-stone-950/70 border border-stone-800 text-[11px] font-mono text-stone-300">
+              Example on ₹100 lawyer fee: ₹100 + ₹{samplePlatformFee.toFixed(2)} fee + ₹{sampleGst.toFixed(2)} GST ={' '}
+              <span className="text-emerald-400 font-bold">₹{sampleTotal.toFixed(2)} total</span>
             </div>
           </div>
 
-          {/* Appointment Lifecycle Timers */}
-          <div className="p-5 rounded-2xl bg-[#221C1A] border border-stone-800 space-y-3 text-xs">
+          {/* 2. Refund Ratio & Cancellation Rules */}
+          <div className="p-4 rounded-2xl bg-[#221C1A] border border-stone-800 space-y-3 text-xs">
             <div className="flex items-center space-x-2 pb-2 border-b border-stone-800">
-              <Clock className="w-4 h-4 text-amber-500" />
+              <Percent className="w-4 h-4 text-emerald-500" />
               <h3 className="font-serif font-bold text-sm text-cream-100">
-                Appointment Lifecycle Expiration Rules
+                Cancellation &amp; Refund Ratios
               </h3>
             </div>
             <p className="text-stone-400 text-[11px] leading-relaxed">
-              Hours allowed for advocate/firm to respond before the request automatically expires and unblocks client escrow hold.
+              Refund applies to the lawyer fee only (Platform Fee &amp; GST stay non-refundable for client cancellations; lawyer/platform fault gives 100% full refund).
             </p>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[10px] font-mono text-stone-400 uppercase mb-1">
+                  Cancel Cutoff (Hours Before)
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  max="72"
+                  value={cancelHours}
+                  onChange={(e) => setCancelHours(e.target.value)}
+                  className="w-full bg-stone-900 border border-stone-700 rounded-xl p-2.5 text-xs text-stone-200 font-mono font-bold focus:outline-none focus:border-amber-500"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-mono text-stone-400 uppercase mb-1">
+                  Free Cancels / Month
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  max="10"
+                  value={freeCancellationsPerMonth}
+                  onChange={(e) => setFreeCancellationsPerMonth(e.target.value)}
+                  className="w-full bg-stone-900 border border-stone-700 rounded-xl p-2.5 text-xs text-stone-200 font-mono font-bold focus:outline-none focus:border-amber-500"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-mono text-stone-400 uppercase mb-1">
+                  Before Cutoff Refund (%) [1:9]
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  value={standardCancelRefundPercent}
+                  onChange={(e) => setStandardCancelRefundPercent(e.target.value)}
+                  className="w-full bg-stone-900 border border-stone-700 rounded-xl p-2.5 text-xs text-stone-200 font-mono font-bold focus:outline-none focus:border-amber-500"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-mono text-stone-400 uppercase mb-1">
+                  Within Cutoff Refund (%) [2:8]
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  value={lateCancelRefundPercent}
+                  onChange={(e) => setLateCancelRefundPercent(e.target.value)}
+                  className="w-full bg-stone-900 border border-stone-700 rounded-xl p-2.5 text-xs text-stone-200 font-mono font-bold focus:outline-none focus:border-amber-500"
+                />
+              </div>
+            </div>
+            <div className="p-2.5 rounded-lg bg-stone-950/70 border border-stone-800 text-[11px] font-mono text-stone-300">
+              On ₹100 fee: Before {cancelHours}h = ₹{sampleStdRefund.toFixed(0)} client / ₹{(100 - sampleStdRefund).toFixed(0)} lawyer • Within {cancelHours}h = ₹{sampleLateRefund.toFixed(0)} client / ₹{(100 - sampleLateRefund).toFixed(0)} lawyer
+            </div>
+          </div>
 
+          {/* 3. Booking Reply Time Limit */}
+          <div className="p-4 rounded-2xl bg-[#221C1A] border border-stone-800 space-y-3 text-xs">
+            <div className="flex items-center space-x-2 pb-2 border-b border-stone-800">
+              <Clock className="w-4 h-4 text-amber-500" />
+              <h3 className="font-serif font-bold text-sm text-cream-100">
+                Booking Reply Time Limit
+              </h3>
+            </div>
+            <p className="text-stone-400 text-[11px] leading-relaxed">
+              How many hours a lawyer or firm has to accept a new booking request before it expires automatically.
+            </p>
             <div>
               <label className="block text-[10px] font-mono text-stone-400 uppercase mb-1">
-                Advocate Acceptance Expiry Window (Hours)
+                Lawyer Reply Time Limit (Hours)
               </label>
               <input
                 type="number"
                 min="1"
-                max="72"
+                max="168"
                 value={expiryHours}
                 onChange={(e) => setExpiryHours(e.target.value)}
                 className="w-full bg-stone-900 border border-stone-700 rounded-xl p-2.5 text-xs text-stone-200 font-mono font-bold focus:outline-none focus:border-amber-500"
@@ -159,53 +311,25 @@ export const AdminSettingsPage = () => {
             </div>
           </div>
 
-          {/* Cancellation Policy Window */}
-          <div className="p-5 rounded-2xl bg-[#221C1A] border border-stone-800 space-y-3 text-xs">
+          {/* 4. Minimum Withdrawal Limit */}
+          <div className="p-4 rounded-2xl bg-[#221C1A] border border-stone-800 space-y-3 text-xs">
             <div className="flex items-center space-x-2 pb-2 border-b border-stone-800">
               <ShieldCheck className="w-4 h-4 text-emerald-500" />
               <h3 className="font-serif font-bold text-sm text-cream-100">
-                Free Cancellation Threshold Window
+                Minimum Withdrawal Amount
               </h3>
             </div>
             <p className="text-stone-400 text-[11px] leading-relaxed">
-              Minimum hours before hearing start where client cancellation results in 100% full refund without penalty.
+              Smallest wallet amount a lawyer or law firm can request to withdraw to their bank or UPI account.
             </p>
-
             <div>
               <label className="block text-[10px] font-mono text-stone-400 uppercase mb-1">
-                Free Cancellation Window (Hours prior to start)
+                Minimum Withdrawal (₹ INR)
               </label>
               <input
                 type="number"
                 min="1"
-                max="48"
-                value={cancelHours}
-                onChange={(e) => setCancelHours(e.target.value)}
-                className="w-full bg-stone-900 border border-stone-700 rounded-xl p-2.5 text-xs text-stone-200 font-mono font-bold focus:outline-none focus:border-amber-500"
-              />
-            </div>
-          </div>
-
-          {/* Settlement Minimum Threshold */}
-          <div className="p-5 rounded-2xl bg-[#221C1A] border border-stone-800 space-y-3 text-xs">
-            <div className="flex items-center space-x-2 pb-2 border-b border-stone-800">
-              <DollarSign className="w-4 h-4 text-emerald-500" />
-              <h3 className="font-serif font-bold text-sm text-cream-100">
-                Payout &amp; Settlement Minimum
-              </h3>
-            </div>
-            <p className="text-stone-400 text-[11px] leading-relaxed">
-              Minimum available withdrawable balance required for an independent advocate or law firm to trigger IMPS/NEFT payout.
-            </p>
-
-            <div>
-              <label className="block text-[10px] font-mono text-stone-400 uppercase mb-1">
-                Minimum Withdrawal (INR)
-              </label>
-              <input
-                type="number"
-                min="100"
-                step="100"
+                step="50"
                 value={minWithdrawal}
                 onChange={(e) => setMinWithdrawal(e.target.value)}
                 className="w-full bg-stone-900 border border-stone-700 rounded-xl p-2.5 text-xs text-stone-200 font-mono font-bold focus:outline-none focus:border-amber-500"
@@ -215,15 +339,18 @@ export const AdminSettingsPage = () => {
         </div>
 
         {/* Maintenance Mode Toggle Card */}
-        <div className="p-5 rounded-2xl bg-[#221C1A] border border-rose-900/40 space-y-3 text-xs">
-          <div className="flex items-center justify-between">
+        <div className="p-4 rounded-2xl bg-[#221C1A] border border-rose-900/40 space-y-3 text-xs">
+          <div className="flex items-center justify-between gap-4">
             <div>
-              <h4 className="font-serif font-bold text-sm text-rose-300">Emergency Platform Maintenance Mode</h4>
+              <h4 className="font-serif font-bold text-sm text-rose-300 flex items-center space-x-2">
+                <BellRing className="w-4 h-4 text-rose-400" />
+                <span>Platform Maintenance Mode (Notifies Everyone)</span>
+              </h4>
               <p className="text-[11px] text-stone-400 mt-0.5">
-                When active, blocks new appointment booking requests and holds incoming checkouts while ongoing video calls continue safely.
+                When turned ON, new bookings and checkouts are paused, and an alert notification is sent to every Client, Lawyer, and Law Firm.
               </p>
             </div>
-            <label className="relative inline-flex items-center cursor-pointer">
+            <label className="relative inline-flex items-center cursor-pointer shrink-0">
               <input
                 type="checkbox"
                 checked={maintenanceMode}
@@ -233,18 +360,29 @@ export const AdminSettingsPage = () => {
               <div className="w-11 h-6 bg-stone-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-stone-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-rose-700"></div>
             </label>
           </div>
+          <div>
+            <label className="block text-[10px] font-mono text-stone-400 uppercase mb-1">
+              Maintenance Alert Message (Sent to All Users)
+            </label>
+            <input
+              type="text"
+              value={maintenanceMessage}
+              onChange={(e) => setMaintenanceMessage(e.target.value)}
+              className="w-full bg-stone-900 border border-stone-700 rounded-xl p-2.5 text-xs text-stone-200 focus:outline-none focus:border-rose-500"
+            />
+          </div>
         </div>
 
         {/* Mandatory Reason & Submission */}
-        <div className="p-5 rounded-2xl bg-[#221C1A] border border-stone-800 space-y-3 text-xs">
+        <div className="p-4 rounded-2xl bg-[#221C1A] border border-stone-800 space-y-3 text-xs">
           <div>
             <label className="block text-[10px] font-mono text-stone-400 uppercase mb-1">
-              Mandatory Audit Reason For Global Policy Change
+              Reason for Updating Settings (Required for Audit Log)
             </label>
             <textarea
               rows={2}
               required
-              placeholder="e.g. Periodic fiscal review of platform take rate; annual BCI compliance timing update..."
+              placeholder="e.g. Updated GST rate, adjusted refund ratio, or turned on maintenance mode for server upgrade..."
               value={updateReason}
               onChange={(e) => setUpdateReason(e.target.value)}
               className="w-full bg-stone-900 border border-stone-700 rounded-xl p-2.5 text-xs text-stone-200 placeholder-stone-500 focus:outline-none focus:border-amber-500"
@@ -254,11 +392,11 @@ export const AdminSettingsPage = () => {
           <div className="flex justify-end pt-1">
             <button
               type="submit"
-              disabled={!updateReason.trim()}
+              disabled={!updateReason.trim() || saving}
               className="px-6 py-2 rounded-xl bg-gradient-to-r from-amber-600 to-amber-700 hover:opacity-90 disabled:opacity-40 text-stone-950 font-bold text-xs flex items-center space-x-1.5 shadow-xs cursor-pointer"
             >
               <Save className="w-4 h-4" />
-              <span>Apply Global Policy &amp; Record Audit</span>
+              <span>{saving ? 'Saving & Applying...' : 'Save & Apply Settings'}</span>
             </button>
           </div>
         </div>

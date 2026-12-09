@@ -44,6 +44,7 @@ public class AdminManagementController {
     private final LawyerService lawyerService;
     private final FirmService firmService;
     private final WalletService walletService;
+    private final com.lawinomeet.user.service.PlatformSettingsService platformSettingsService;
 
     /**
      * Platform Overview Stats
@@ -394,6 +395,22 @@ public class AdminManagementController {
         result.put("deliveredCount", recipients.size());
         result.put("targetAudience", audience);
         return ResponseEntity.ok(ApiResponse.ok("Broadcast notification dispatched", result));
+    }
+
+    /**
+     * Global Platform Settings
+     */
+    @GetMapping("/settings")
+    public ResponseEntity<ApiResponse<com.lawinomeet.user.entity.PlatformSettings>> getPlatformSettings() {
+        return ResponseEntity.ok(ApiResponse.ok("Platform settings retrieved", platformSettingsService.getSettings()));
+    }
+
+    @PutMapping("/settings")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> updatePlatformSettings(
+            @AuthenticationPrincipal UserPrincipal admin,
+            @RequestBody Map<String, Object> request) {
+        Map<String, Object> result = platformSettingsService.updateSettings(admin, request);
+        return ResponseEntity.ok(ApiResponse.ok("Platform settings updated", result));
     }
 
     /**
