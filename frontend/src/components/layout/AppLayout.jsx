@@ -94,7 +94,7 @@ export const AppLayout = () => {
   // =========================================================================
   if (isCrmRoute) {
     return (
-      <div className="h-screen w-screen flex bg-[var(--bg-cream-soft)] text-[var(--text-primary)] overflow-hidden select-none">
+      <div className="h-[100dvh] w-full flex bg-[var(--bg-cream-soft)] text-[var(--text-primary)] overflow-hidden select-none">
         {/* CRM Sidebar (Desktop aside + Mobile slide-over drawer) */}
         <Sidebar
           mobileOpen={mobileMenuOpen}

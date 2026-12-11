@@ -181,7 +181,7 @@ export const CrmHeader = ({ onOpenMobileMenu }) => {
           </button>
 
           {notificationOpen && (
-            <div className="absolute right-0 top-11 w-80 bg-white/95 backdrop-blur-2xl border border-[var(--border-cream)] rounded-2xl shadow-2xl py-3 z-50 animate-in fade-in zoom-in-95 text-xs">
+            <div className="absolute right-0 top-11 w-72 sm:w-80 max-w-[calc(100vw-1.5rem)] bg-white/95 backdrop-blur-2xl border border-[var(--border-cream)] rounded-2xl shadow-2xl py-3 z-50 animate-in fade-in zoom-in-95 text-xs">
               <div className="px-4 pb-2 border-b border-stone-200/70 flex items-center justify-between">
                 <span className="font-serif font-bold text-stone-900">Notifications</span>
                 {unreadCount > 0 && (

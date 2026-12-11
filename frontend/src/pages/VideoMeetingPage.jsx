@@ -599,56 +599,58 @@ export const VideoMeetingPage = () => {
   }
 
   return (
-    <div className="relative flex flex-col h-screen bg-stone-950 text-white overflow-hidden select-none">
+    <div className="relative flex flex-col h-[100dvh] w-full bg-stone-950 text-white overflow-hidden select-none">
       {/* 1. Chamber Top Bar */}
-      <header className="flex items-center justify-between px-6 py-3 bg-stone-900/90 backdrop-blur border-b border-stone-800/80 z-20">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-700 to-amber-500 flex items-center justify-center font-serif font-bold text-white shadow-md">
+      <header className="flex items-center justify-between gap-2 px-3 sm:px-6 py-2.5 sm:py-3 bg-stone-900/90 backdrop-blur border-b border-stone-800/80 z-20 shrink-0">
+        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-tr from-amber-700 to-amber-500 flex items-center justify-center font-serif font-bold text-xs sm:text-sm text-white shadow-md shrink-0">
             LM
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h1 className="text-sm font-semibold tracking-wide text-stone-100">
-                1:1 Confidential Legal Consultation Chamber
+              <h1 className="text-xs sm:text-sm font-semibold tracking-wide text-stone-100 truncate">
+                <span className="sm:hidden">Legal Chamber</span>
+                <span className="hidden sm:inline">1:1 Confidential Legal Consultation Chamber</span>
               </h1>
-              <span className="flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-emerald-950/80 text-emerald-400 border border-emerald-800/60 font-medium">
+              <span className="hidden sm:flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-emerald-950/80 text-emerald-400 border border-emerald-800/60 font-medium shrink-0">
                 <Lock className="w-2.5 h-2.5" /> End-to-End Encrypted
               </span>
             </div>
-            <p className="text-xs text-stone-400 font-mono">
+            <p className="hidden sm:block text-xs text-stone-400 font-mono truncate">
               Room ID: {roomPublicId} &bull; Matter Privileged Under Law
             </p>
           </div>
         </div>
 
         {/* Live Call Timer & Connection Indicator */}
-        <div className="flex items-center gap-4">
-          <div className="flex items-center gap-2 bg-stone-950/60 px-3 py-1.5 rounded-lg border border-stone-800 text-xs font-mono">
-            <Clock className="w-3.5 h-3.5 text-amber-500 animate-pulse" />
+        <div className="flex items-center gap-2 sm:gap-4 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 bg-stone-950/60 px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg border border-stone-800 text-[11px] sm:text-xs font-mono">
+            <Clock className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-500 animate-pulse" />
             <span className="text-stone-200">{formatDuration(callDuration)}</span>
           </div>
 
-          <div className="flex items-center gap-2 text-xs font-medium">
-            <span className={`w-2 h-2 rounded-full ${peerConnected ? 'bg-emerald-500 animate-ping' : 'bg-amber-500'}`} />
+          <div className="flex items-center gap-1.5 text-[11px] sm:text-xs font-medium">
+            <span className={`w-2 h-2 rounded-full shrink-0 ${peerConnected ? 'bg-emerald-500 animate-ping' : 'bg-amber-500'}`} />
             <span className={peerConnected ? 'text-emerald-400' : 'text-amber-400'}>
-              {peerConnected ? 'Connected with Peer' : 'Waiting for Peer to Join...'}
+              <span className="sm:hidden">{peerConnected ? 'Live' : 'Waiting'}</span>
+              <span className="hidden sm:inline">{peerConnected ? 'Connected with Peer' : 'Waiting for Peer to Join...'}</span>
             </span>
           </div>
           {(recorder.isRecording || remoteIsRecording) && (
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-rose-500/50 bg-rose-950/60 text-rose-200 text-xs font-semibold" role="status" aria-live="polite">
+            <div className="flex items-center gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg border border-rose-500/50 bg-rose-950/60 text-rose-200 text-[11px] sm:text-xs font-semibold" role="status" aria-live="polite">
               <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
-              Recording {recorder.isRecording && recorder.formatTime(recorder.recordingDuration)}
+              <span className="hidden sm:inline">Recording</span> {recorder.isRecording && recorder.formatTime(recorder.recordingDuration)}
             </div>
           )}
         </div>
       </header>
 
       {/* 2. Main 1:1 Video Call Body */}
-      <main className="relative flex-1 flex overflow-hidden">
+      <main className="relative flex-1 flex overflow-hidden min-h-0">
         {/* Video Canvas Area */}
-        <div className="relative flex-1 bg-stone-950 p-4 flex items-center justify-center">
+        <div className="relative flex-1 bg-stone-950 p-2 sm:p-4 flex items-center justify-center min-w-0">
           {/* Main Remote Video (Opposite Party) */}
-          <div className="relative w-full h-full max-w-6xl max-h-[82vh] bg-stone-900 rounded-2xl overflow-hidden border border-stone-800/80 shadow-2xl flex items-center justify-center">
+          <div className="relative w-full h-full max-w-6xl max-h-[82dvh] bg-stone-900 rounded-xl sm:rounded-2xl overflow-hidden border border-stone-800/80 shadow-2xl flex items-center justify-center">
             <video
               ref={remoteVideoRef}
               id="remote-video-remote"
@@ -671,18 +673,18 @@ export const VideoMeetingPage = () => {
             )}
 
             {/* Remote Peer Label */}
-            <div className="absolute bottom-4 left-4 flex items-center gap-2 px-3 py-1.5 rounded-xl bg-stone-950/80 backdrop-blur border border-stone-800 text-xs font-medium text-stone-200">
-              <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+            <div className="absolute bottom-3 left-3 sm:bottom-4 sm:left-4 max-w-[55%] flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl bg-stone-950/80 backdrop-blur border border-stone-800 text-[11px] sm:text-xs font-medium text-stone-200">
+              <span className={`px-1.5 py-0.5 rounded text-[9px] sm:text-[10px] font-bold shrink-0 ${
                 isLawyer ? 'bg-blue-900 text-blue-200' : 'bg-amber-900 text-amber-200'
               }`}>
                 {otherPartyRole}
               </span>
-              <span>{otherPartyName}</span>
+              <span className="truncate">{otherPartyName}</span>
             </div>
           </div>
 
           {/* Self Video (Picture-in-Picture Floating Window) */}
-          <div className="absolute bottom-8 right-8 w-56 h-36 bg-stone-900 rounded-xl overflow-hidden border-2 border-stone-700/80 shadow-2xl z-10">
+          <div className="absolute bottom-3 right-3 sm:bottom-8 sm:right-8 w-28 h-20 sm:w-56 sm:h-36 bg-stone-900 rounded-xl overflow-hidden border-2 border-stone-700/80 shadow-2xl z-10">
             <video
               ref={localVideoRef}
               id="local-video-feed"
@@ -702,9 +704,9 @@ export const VideoMeetingPage = () => {
           </div>
         </div>
 
-        {/* 3. Side In-Meeting Chat Drawer (Collapsible) */}
+        {/* 3. Side In-Meeting Chat Drawer (Full-screen overlay on mobile, sidebar on md+) */}
         {isChatOpen && (
-          <aside className="w-80 bg-stone-900 border-l border-stone-800 flex flex-col z-20">
+          <aside className="fixed inset-0 md:static md:w-80 bg-stone-900 md:border-l border-stone-800 flex flex-col z-40 md:z-20">
             <div className="flex items-center justify-between p-4 border-b border-stone-800">
               <div className="flex items-center gap-2">
                 <MessageSquare className="w-4 h-4 text-amber-500" />
@@ -765,24 +767,27 @@ export const VideoMeetingPage = () => {
       </main>
 
       {/* 4. Bottom Call Control Toolbar */}
-      <footer className="h-20 bg-stone-900/90 backdrop-blur border-t border-stone-800/80 flex items-center justify-between px-8 z-20">
-        <div className="flex items-center gap-2 text-xs text-stone-400">
+      <footer className="min-h-[4.5rem] sm:h-20 bg-stone-900/90 backdrop-blur border-t border-stone-800/80 flex items-center justify-center md:justify-between px-2.5 sm:px-8 py-2 sm:py-0 z-20 shrink-0">
+        <div className="hidden md:flex items-center gap-2 text-xs text-stone-400">
           <Shield className="w-4 h-4 text-emerald-500" />
-          <span>Privileged & Confidential Consultation</span>
+          <span>Privileged &amp; Confidential Consultation</span>
         </div>
 
         {/* Action Buttons */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center justify-center flex-wrap gap-1.5 sm:gap-3">
           {!recorder.isRecording ? (
             <button
               type="button"
               disabled={!isConnected || !localStreamRef.current}
               onClick={recorder.startRecording}
-              className="px-3 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 disabled:opacity-40 text-white text-xs flex items-center gap-2 border border-stone-700"
+              className="px-2.5 sm:px-3 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 disabled:opacity-40 text-white text-xs flex items-center gap-1.5 sm:gap-2 border border-stone-700"
               title="Record this meeting to your device"
-            ><Circle className="w-4 h-4 text-rose-500 fill-rose-500" /> Record</button>
+            >
+              <Circle className="w-4 h-4 text-rose-500 fill-rose-500 shrink-0" />
+              <span className="hidden sm:inline">Record</span>
+            </button>
           ) : (
-            <div className="flex items-center gap-2 px-2 py-1.5 rounded-xl bg-stone-800 border border-rose-700/70 text-white text-xs">
+            <div className="flex items-center gap-1.5 sm:gap-2 px-2 py-1.5 rounded-xl bg-stone-800 border border-rose-700/70 text-white text-[11px] sm:text-xs">
               <span className="text-rose-400 font-mono">REC {recorder.formatTime(recorder.recordingDuration)}</span>
               {recorder.isPaused ? (
                 <button type="button" onClick={recorder.resumeRecording} title="Resume recording"><Play className="w-4 h-4" /></button>
@@ -794,73 +799,74 @@ export const VideoMeetingPage = () => {
           )}
           {recorder.savedFileInfo && (
             <a href={recorder.savedFileInfo.blobUrl} download={recorder.savedFileInfo.fileName} className="text-[10px] text-emerald-300 flex items-center gap-1" title={`Saved ${recorder.savedFileInfo.fileName}`}>
-              <Download className="w-3.5 h-3.5" /> Saved
+              <Download className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Saved</span>
             </a>
           )}
           {/* Mute Mic */}
           <button
             onClick={toggleAudio}
-            className={`p-3.5 rounded-2xl transition shadow-lg ${
+            className={`p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl transition shadow-lg ${
               isAudioMuted
                 ? 'bg-rose-600 hover:bg-rose-500 text-white'
                 : 'bg-stone-800 hover:bg-stone-700 text-stone-200 border border-stone-700'
             }`}
             title={isAudioMuted ? 'Unmute Microphone' : 'Mute Microphone'}
           >
-            {isAudioMuted ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
+            {isAudioMuted ? <MicOff className="w-4 h-4 sm:w-5 sm:h-5" /> : <Mic className="w-4 h-4 sm:w-5 sm:h-5" />}
           </button>
 
           {/* Video Toggle */}
           <button
             onClick={toggleVideo}
-            className={`p-3.5 rounded-2xl transition shadow-lg ${
+            className={`p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl transition shadow-lg ${
               isVideoDisabled
                 ? 'bg-rose-600 hover:bg-rose-500 text-white'
                 : 'bg-stone-800 hover:bg-stone-700 text-stone-200 border border-stone-700'
             }`}
             title={isVideoDisabled ? 'Turn On Camera' : 'Turn Off Camera'}
           >
-            {isVideoDisabled ? <VideoOff className="w-5 h-5" /> : <Video className="w-5 h-5" />}
+            {isVideoDisabled ? <VideoOff className="w-4 h-4 sm:w-5 sm:h-5" /> : <Video className="w-4 h-4 sm:w-5 sm:h-5" />}
           </button>
 
           {/* Screen Share */}
           <button
             onClick={toggleScreenShare}
-            className={`p-3.5 rounded-2xl transition shadow-lg ${
+            className={`p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl transition shadow-lg ${
               isScreenSharing
                 ? 'bg-blue-600 hover:bg-blue-500 text-white'
                 : 'bg-stone-800 hover:bg-stone-700 text-stone-200 border border-stone-700'
             }`}
             title={isScreenSharing ? 'Stop Screen Share' : 'Share Screen / Document'}
           >
-            <Share2 className="w-5 h-5" />
+            <Share2 className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>
 
           {/* In-Meeting Chat Toggle */}
           <button
             onClick={() => setIsChatOpen(!isChatOpen)}
-            className={`p-3.5 rounded-2xl transition shadow-lg ${
+            className={`p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl transition shadow-lg ${
               isChatOpen
                 ? 'bg-amber-600 text-white'
                 : 'bg-stone-800 hover:bg-stone-700 text-stone-200 border border-stone-700'
             }`}
             title="Toggle In-Call Chat"
           >
-            <MessageSquare className="w-5 h-5" />
+            <MessageSquare className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>
 
           {/* End Consultation */}
           <button
             onClick={handleEndConsultation}
-            className="px-6 py-3.5 bg-rose-600 hover:bg-rose-500 text-white font-medium rounded-2xl flex items-center gap-2 shadow-lg hover:shadow-rose-900/50 transition ml-2"
+            className="px-3.5 sm:px-6 py-2.5 sm:py-3.5 bg-rose-600 hover:bg-rose-500 text-white font-medium rounded-xl sm:rounded-2xl flex items-center gap-1.5 sm:gap-2 shadow-lg hover:shadow-rose-900/50 transition sm:ml-2 text-xs sm:text-sm"
           >
-            <PhoneOff className="w-5 h-5" />
-            <span>End Call</span>
+            <PhoneOff className="w-4 h-4 sm:w-5 sm:h-5" />
+            <span className="hidden sm:inline">End Call</span>
+            <span className="sm:hidden">End</span>
           </button>
         </div>
 
         {/* Right Info */}
-        <div className="flex items-center gap-3">
+        <div className="hidden md:flex items-center gap-3">
           <div className="text-right text-xs text-stone-400">
             <div className="font-semibold text-stone-200">{user?.username}</div>
             <div className="text-[11px] capitalize">{user?.role?.toLowerCase()}</div>

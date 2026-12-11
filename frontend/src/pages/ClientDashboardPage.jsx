@@ -742,7 +742,7 @@ export const ClientDashboardPage = () => {
             title="Overview"
             subtitle="Review your active chamber bookings, track pending advocate responses, and initiate encrypted consultations."
             actions={
-              <div className="flex items-center space-x-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={handleRefresh}
@@ -767,7 +767,7 @@ export const ClientDashboardPage = () => {
           {/* Payment Success Confirmation Toast */}
           {paymentNotice && (
             <div className="p-3.5 px-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-950 text-xs font-medium flex items-center justify-between shadow-xs animate-in fade-in">
-              <div className="flex items-center space-x-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                 <span>{paymentNotice}</span>
               </div>
@@ -844,7 +844,7 @@ export const ClientDashboardPage = () => {
               {/* Next Upcoming Appointment Highlight */}
               <div className="p-5 rounded-xl border border-[var(--border-cream)] bg-white/90 backdrop-blur-sm shadow-xs">
                 <div className="flex items-center justify-between pb-3 border-b border-stone-100 mb-4">
-                  <div className="flex items-center space-x-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Calendar className="w-4 h-4 text-[var(--bg-primary)]" />
                     <h3 className="font-serif font-bold text-sm text-stone-900">
                       Next Upcoming Consultation
@@ -898,7 +898,7 @@ export const ClientDashboardPage = () => {
                     </div>
 
                     <div className="p-3 rounded-lg bg-[var(--bg-cream-soft)] border border-[var(--border-cream)] text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                      <div className="flex items-center space-x-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         {nextAppointment.consultationType === 'ONLINE' ? (
                           <Video className="w-4 h-4 text-emerald-700 shrink-0" />
                         ) : (
@@ -953,7 +953,7 @@ export const ClientDashboardPage = () => {
               {/* Pending Requests Section */}
               <div className="p-5 rounded-xl border border-[var(--border-cream)] bg-white/90 backdrop-blur-sm shadow-xs">
                 <div className="flex items-center justify-between pb-3 border-b border-stone-100 mb-3">
-                  <div className="flex items-center space-x-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Clock className="w-4 h-4 text-amber-700" />
                     <h3 className="font-serif font-bold text-sm text-stone-900">
                       Pending Consultation Requests
@@ -978,7 +978,7 @@ export const ClientDashboardPage = () => {
                           className="p-3 rounded-lg border border-[var(--border-cream)] bg-[var(--bg-cream-soft)] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
                         >
                           <div>
-                            <div className="flex items-center space-x-2">
+                            <div className="flex flex-wrap items-center gap-2">
                               <p className="font-serif font-bold text-stone-900">
                                 {apt.lawyer?.fullName}
                               </p>
@@ -1460,7 +1460,7 @@ export const ClientDashboardPage = () => {
             badge="Consultations Ledger"
             breadcrumbs={['Client Console', 'My Appointments']}
             actions={
-              <div className="flex items-center space-x-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={handleRefresh}
@@ -1665,7 +1665,7 @@ export const ClientDashboardPage = () => {
                     <label className="block text-[11px] font-bold text-stone-800 uppercase tracking-wider mb-2">
                       1. Select Consultation Mode
                     </label>
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                       {/* Mode 1: Online Video */}
                       <button
                         type="button"
